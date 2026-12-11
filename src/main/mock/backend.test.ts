@@ -47,10 +47,14 @@ describe("mock backend", () => {
     // Base members' Tasks only, with support on a pod's story labelled.
     const work = baseInProgress(next);
     expect(work.map((entry) => entry.item.id)).toEqual(
-      expect.arrayContaining([42002, 42081, 42060, 42050]),
+      expect.arrayContaining([42002, 42081, 42060, 42050, 42011]),
     );
     expect(work.find((entry) => entry.item.id === 42002)?.pod?.lane).toBe(
       "Pod Atlas",
+    );
+    // New work counts too: João supports Pod Orbit's New story.
+    expect(work.find((entry) => entry.item.id === 42011)?.pod?.lane).toBe(
+      "Pod Orbit",
     );
     expect(
       work.flatMap((entry) => entry.tasks.map((t) => t.assigneeName)),

@@ -444,22 +444,50 @@ export interface BaseWork {
   pod?: Pod;
 }
 
+/** States of a parent work item that In Progress shows: started or about to start. */
+export const isInProgressState = (state: string) =>
+  /^(active|new)$/i.test(state);
+
+/** Task states that count as open work. */
+export const isOpenTask = (state: string) =>
+  !/^(closed|done|removed|resolved)$/i.test(state);
+
 /**
- * Active work items that people in Base are working on, judged by Task ownership.
+ * Active or New work items that people in Base are working on, judged by Task ownership.
  * Recomputed from the latest refresh whenever membership changes.
  */
 export function baseInProgress(w: Workspace, now = today()): BaseWork[] {
   const base = available(w, now);
   return (w.inProgress ?? []).flatMap((item) => {
-    if (!/^active$/i.test(item.state) || !inAreas(w.areaPaths, item.areaPath))
+    if (!isInProgressState(item.state) || !inAreas(w.areaPaths, item.areaPath))
       return [];
     const tasks = (item.children ?? []).filter((task) => {
-      if (/^(closed|done|removed|resolved)$/i.test(task.state)) return false;
+      if (!isOpenTask(task.state)) return false;
       const owner = assignedMember(task, w.roster);
       return !!owner && base.some((m) => m.id === owner.id);
     });
     return tasks.length ? [{ item, tasks, pod: coveringPod(w, item) }] : [];
   });
+}
+
+export interface MemberWork {
+  member: Person;
+  /** Work items with only this member's open Tasks; empty when they have none. */
+  work: BaseWork[];
+}
+
+/** In Progress grouped by Base member, in roster order; everyone in Base is listed. */
+export function baseWorkByMember(w: Workspace, now = today()): MemberWork[] {
+  const work = baseInProgress(w, now);
+  return available(w, now).map((member) => ({
+    member,
+    work: work.flatMap((entry) => {
+      const tasks = entry.tasks.filter(
+        (task) => assignedMember(task, w.roster)?.id === member.id,
+      );
+      return tasks.length ? [{ ...entry, tasks }] : [];
+    }),
+  }));
 }
 
 export function assignedMember(

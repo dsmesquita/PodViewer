@@ -124,7 +124,10 @@ const pods: PodSpec[] = [
     members: ["Pedro Santos", "Beatriz Lopes"],
     started: -9,
     work: [
-      item(42011, "User Story", "Sign-off dialog with reason codes", "New", "Pedro Santos"),
+      item(42011, "User Story", "Sign-off dialog with reason codes", "New", "Pedro Santos", [
+        // Base support on New work: João prepares the reason codes.
+        task("BUILD:: Reason code catalogue", "New", "João Sousa"),
+      ]),
       item(42012, "User Story", "Second-person verification", "New", "Beatriz Lopes"),
     ],
   },

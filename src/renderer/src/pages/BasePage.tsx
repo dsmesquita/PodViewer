@@ -6,10 +6,11 @@ import {
   MessageBarBody,
   Tab,
   TabList,
+  Tooltip,
 } from "@fluentui/react-components";
 import {
   available,
-  baseInProgress,
+  baseWorkByMember,
   inAreas,
   podName,
   reservations,
@@ -23,6 +24,7 @@ import { ActionButton, IconButton } from "@/ui/controls";
 import { PageToolbar } from "@/ui/PageToolbar";
 import { PersonAvatar } from "@/ui/PersonAvatar";
 import WorkItemPanel from "@/ui/WorkItemPanel";
+import BaseInProgress from "./BaseInProgress";
 
 /** Unfinished, in-scope work that no open pod already covers. */
 function eligible(workspace: Workspace, i: Item) {
@@ -66,18 +68,37 @@ export default function BasePage({ drawer = false }: { drawer?: boolean }) {
   }>();
   const tabsId = useId();
   const people = available(workspace);
+  // One selected Base member filters In Progress; it resets when Base closes.
+  const [selected, setSelected] = useState<string>();
+  const [announcement, setAnnouncement] = useState("");
+  const focus = people.find((m) => m.id === selected);
   const ready = workspace.baseItems.filter((i) => eligible(workspace, i));
   const next = (workspace.nextFeatures ?? []).filter((i) =>
     eligible(workspace, i),
   );
-  const progress = baseInProgress(workspace);
+  const groups = baseWorkByMember(workspace).filter(
+    (g) => !focus || g.member.id === focus.id,
+  );
+  const progress = [
+    ...new Map(
+      groups.flatMap((g) => g.work.map((w) => [w.item.id, w.item] as const)),
+    ).values(),
+  ];
   const itemsFor = (value: TabValue): Item[] => {
-    if (value === "progress") return progress.map((entry) => entry.item);
+    if (value === "progress") return progress;
     const entry = tabs.find((t) => t.value === value)!;
     return "type" in entry ? ready.filter((i) => isType(i, entry.type)) : next;
   };
   const items = itemsFor(tab);
   const label = tabs.find((t) => t.value === tab)!.label;
+  const choose = (member?: { id: string; name: string }) => {
+    setSelected(member?.id);
+    setAnnouncement(
+      member
+        ? `In Progress shows only ${member.name}'s work`
+        : "In Progress shows everyone in Base",
+    );
+  };
 
   async function addByIds() {
     setBusy(true);
@@ -128,19 +149,38 @@ export default function BasePage({ drawer = false }: { drawer?: boolean }) {
       <section className="page-section">
         <h2>Available members</h2>
         {people.length ? (
-          <ul className="chip-list">
+          <ul className="chip-list" aria-label="Filter In Progress by member">
             {people.map((m) => {
               const reserved = reservations(workspace, m);
+              const on = focus?.id === m.id;
               return (
-                <li key={m.id} className="person-chip">
-                  <PersonAvatar person={m} size={24} />
-                  {m.name}
-                  {reserved.length > 0 && (
-                    <small className="reserved-text">
-                      · Reserved for{" "}
-                      {reserved.map((p) => podName(workspace, p)).join(", ")}
-                    </small>
-                  )}
+                <li key={m.id}>
+                  <Tooltip
+                    relationship="description"
+                    content={
+                      on
+                        ? "Show everyone in In Progress"
+                        : `Show only ${m.name}'s work in In Progress`
+                    }
+                  >
+                    <button
+                      type="button"
+                      className={on ? "person-chip selected" : "person-chip"}
+                      aria-pressed={on}
+                      onClick={() => choose(on ? undefined : m)}
+                    >
+                      <PersonAvatar person={m} size={24} />
+                      {m.name}
+                      {reserved.length > 0 && (
+                        <small className="reserved-text">
+                          · Reserved for{" "}
+                          {reserved
+                            .map((p) => podName(workspace, p))
+                            .join(", ")}
+                        </small>
+                      )}
+                    </button>
+                  </Tooltip>
                 </li>
               );
             })}
@@ -148,6 +188,9 @@ export default function BasePage({ drawer = false }: { drawer?: boolean }) {
         ) : (
           <p>Everyone on the roster is in a pod.</p>
         )}
+        <div role="status" className="sr-only">
+          {announcement}
+        </div>
       </section>
       <section className="page-section base-work">
         <TabList
@@ -174,22 +217,27 @@ export default function BasePage({ drawer = false }: { drawer?: boolean }) {
         >
           <p className="hint">
             {tab === "progress"
-              ? "Active work items with open Tasks owned by people in Base. Updated on refresh."
+              ? "Active and New work items with open Tasks owned by people in Base, by member. Updated on refresh."
               : tab === "next"
                 ? "Features tagged PodReady in the selected Area Paths, ready to become the next pods."
                 : `${label} tagged BaseReady in the selected Area Paths, plus any you add by ID.`}
           </p>
-          {tab === "progress" &&
-            progress.map(({ item, tasks, pod }) => (
-              <div className="base-item" key={item.id}>
-                <WorkItemPanel
-                  item={item}
-                  onCreate={createTasks}
-                  podChildren={{ [item.id]: tasks }}
-                  label={pod && podName(workspace, pod)}
-                />
-              </div>
-            ))}
+          {tab === "progress" && focus && (
+            <div className="action-group">
+              <span>Showing {focus.name}&apos;s work</span>
+              <ActionButton
+                appearance="subtle"
+                icon="close"
+                label="Show everyone in Base"
+                onClick={() => choose(undefined)}
+              >
+                Clear
+              </ActionButton>
+            </div>
+          )}
+          {tab === "progress" && people.length > 0 && (
+            <BaseInProgress groups={groups} />
+          )}
           {tab !== "progress" &&
             items.map((i) => (
               <div className="base-item" key={i.id}>
@@ -219,14 +267,15 @@ export default function BasePage({ drawer = false }: { drawer?: boolean }) {
                 )}
               </div>
             ))}
-          {!items.length && (
+          {!items.length && tab !== "progress" && (
             <p>
-              {tab === "progress"
-                ? "No one in Base has open Tasks under Active work items."
-                : tab === "next"
-                  ? "No PodReady Features in the selected Area Paths."
-                  : `No ${label.toLowerCase()} ready in Base.`}
+              {tab === "next"
+                ? "No PodReady Features in the selected Area Paths."
+                : `No ${label.toLowerCase()} ready in Base.`}
             </p>
+          )}
+          {tab === "progress" && !people.length && (
+            <p>No one is in Base right now.</p>
           )}
         </div>
       </section>

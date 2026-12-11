@@ -222,3 +222,41 @@
   background: var(--colorNeutralBackground3);
   font-size: var(--fontSizeBase300);
 }
+button.person-chip {
+  font: inherit;
+  font-size: var(--fontSizeBase300);
+  color: var(--colorNeutralForeground1);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+button.person-chip:hover {
+  background: var(--colorNeutralBackground3Hover);
+}
+button.person-chip:focus-visible {
+  outline: 2px solid var(--colorStrokeFocus2);
+  outline-offset: 2px;
+}
+button.person-chip.selected {
+  color: var(--colorBrandForeground1);
+  background: var(--colorBrandBackground2);
+  border-color: var(--colorBrandStroke1);
+  font-weight: var(--fontWeightSemibold);
+}
+
+/* Base In Progress: a member's work item with their Tasks listed beneath. */
+.member-work + .member-work {
+  border-top: 1px solid var(--colorNeutralStroke3);
+  padding-top: var(--app-gap-action);
+}
+.member-work-item {
+  display: flex;
+  align-items: center;
+  gap: var(--app-gap-action);
+  min-width: 0;
+}
+.member-work-item .item-summary {
+  flex: 1;
+}
+.member-work-tasks {
+  padding-left: 24px;
+}

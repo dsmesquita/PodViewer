@@ -73,7 +73,7 @@ beforeEach(() => {
     else if (url.includes("/wiql")) {
       expect(opts.body).toContain("UNDER");
       value = opts.body.includes("[System.WorkItemType] = 'Task'")
-        ? { workItems: [60, 61, 62].map((id) => ({ id })) }
+        ? { workItems: [60, 61, 62, 63].map((id) => ({ id })) }
         : opts.body.includes("System.Tags")
           ? { workItems: [40, 41, 42, 43, 44].map((id) => ({ id })) }
           : { workItems: [{ id: 10 }] };
@@ -83,6 +83,7 @@ beforeEach(() => {
           child(60, "Task", "Active", 70),
           child(61, "Task", "Closed", 70),
           child(62, "Task", "New", 71),
+          child(63, "Task", "Active", 72),
         ],
       };
     else if (url.includes("/workitems?ids=70"))
@@ -90,6 +91,7 @@ beforeEach(() => {
         value: [
           child(70, "User Story", "Active", 10),
           child(71, "Bug", "New", 10),
+          child(72, "Bug", "Resolved", 10),
         ],
       };
     else if (url.includes("/workitems?ids=40"))
@@ -209,12 +211,13 @@ describe("read-only TFS discovery", () => {
       "[System.State] NOT IN ('Closed', 'Done', 'Removed', 'Resolved')",
     );
     expect(query).toContain("UNDER 'Product\\Domain'");
-    // 61 is closed; 71 is New, so its Task does not count.
-    expect(r.inProgress.map((i) => i.id)).toEqual([70]);
+    // 61 is closed; 71 is New and counts; 72 is Resolved and does not.
+    expect(r.inProgress.map((i) => i.id)).toEqual([70, 71]);
     expect(r.inProgress[0].parentId).toBe(10);
     expect(r.inProgress[0].children?.map((t) => [t.id, t.parentId])).toEqual([
       [60, 70],
     ]);
+    expect(r.inProgress[1].children?.map((t) => t.id)).toEqual([62]);
     for (const [url, opts] of fetchMock.mock.calls)
       if (opts.method === "POST") expect(url).toContain("/wiql");
   });

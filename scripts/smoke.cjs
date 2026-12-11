@@ -601,15 +601,24 @@ const assert = require("node:assert/strict");
     await page
       .getByRole("tab", { name: "In Progress (1)", selected: true })
       .waitFor();
-    const support = page
-      .locator(".work-item-panel")
-      .filter({ hasText: "Fixture story" });
+    const support = memberCard("Bea").locator(".member-work").filter({
+      hasText: "Fixture story",
+    });
     await support
       .locator(".panel-label")
       .getByText("Local pod name", { exact: true })
       .waitFor();
-    await support.getByRole("button", { name: "Expand Tasks" }).click();
     await support.getByText("Base support task", { exact: true }).waitFor();
+    // A member chip toggles a filter on In Progress.
+    const chip = page
+      .getByRole("list", { name: "Filter In Progress by member" })
+      .getByRole("button", { name: /Bea/ });
+    await chip.click();
+    assert.equal(await chip.getAttribute("aria-pressed"), "true");
+    await page.getByText("Showing Bea's work", { exact: true }).waitFor();
+    await chip.click();
+    assert.equal(await chip.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.getByText("Showing Bea's work").count(), 0);
     await page.getByRole("tab", { name: "User Stories (1)" }).click();
     await button("Expand Tasks").click();
     await page.getByText("Base task", { exact: true }).waitFor();

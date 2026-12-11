@@ -10,7 +10,7 @@ For a guided tour with screenshots, see the [user guide](docs/PodViewer-User-Gui
 
 ## Install
 
-Run the installer from `release/` (for example `Pod Viewer 0.8.0 Setup.exe`). It installs per user and needs no administrator rights; it is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Upgrading keeps your data.
+Run the installer from `release/` (for example `Pod Viewer 0.8.1 Setup.exe`). It installs per user and needs no administrator rights; it is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Upgrading keeps your data.
 
 Your machine must reach the TFS server (corporate network or VPN), and Windows must trust its HTTPS certificate.
 
@@ -48,11 +48,11 @@ The start date is the one you set on the pod page, otherwise the CM POD creation
 
 **Base.** People without an active pod (reserved people are marked), then tabs:
 
-| Tab                                      | Shows                                                                                                                                                       |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **In Progress** (default)                | Active work items under which people in Base own open Tasks; each expands to just those Tasks. Work belonging to an open pod is labelled with the pod name. |
-| **Features**, **User Stories**, **Bugs** | Work tagged `BaseReady`, plus items you pin with **Add work items by ID**.                                                                                  |
-| **Next Features**                        | Features tagged `PodReady`, ready to become the next pods.                                                                                                  |
+| Tab                                      | Shows                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **In Progress** (default)                | A card per person in Base, listing the **Active** or **New** work items under which they own open Tasks, each with those Tasks beneath it. Work belonging to an open pod is labelled with the pod name; people with nothing open show "No open Tasks". Select a person in **Available members** to show only their card; select them again (or **Clear**) to show everyone. |
+| **Features**, **User Stories**, **Bugs** | Work tagged `BaseReady`, plus items you pin with **Add work items by ID**.                                                                                                                                                                                                                                                                                                  |
+| **Next Features**                        | Features tagged `PodReady`, ready to become the next pods.                                                                                                                                                                                                                                                                                                                  |
 
 Tags match exactly and ignore case. Every tab is limited to the selected Area Paths; the tagged tabs leave out Resolved/Closed work and work already in an open pod. Items expand inline to their children; a Feature's title opens its workspace.
 
@@ -99,6 +99,7 @@ Code layout: `src/shared/model.ts` holds the domain rules, `src/shared/api.ts` t
 
 ## Release history
 
+- **0.8.1** — Base **In Progress** is organised by member, includes **New** work items as well as Active ones, and filters to one person when you select them in **Available members** (select again to clear).
 - **0.8.0** — **Export settings** and **Import settings** in Settings → Workspace, for sharing setup with the team: never the PAT, ratings or local planning; import previews each section, offers Select all, and merges without deleting anything.
 - **0.7.1** — Base **In Progress** tab (default): Active work items with open Tasks owned by Base members, labelled when they belong to a pod. Refresh adds a read-only query for Team Members' open Tasks.
 - **0.7.0** — Full-window layout with a fixed footer. Base tabs for `BaseReady` Features, User Stories and Bugs and `PodReady` Next Features, with inline expansion. Future pods and reservations, **Show future pods**, planned timeline bars. One active pod or Base, with conflicts resolved by Keep here. Pods with warnings hidden until closed. **Add to Team Members** from a pod, pod skill tags, skills grid. Removed the hard-coded 16 November 2026 first-import start (workspace version 4).

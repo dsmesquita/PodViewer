@@ -3,6 +3,8 @@ import { join } from "node:path";
 import type { TaskResult } from "../../shared/api";
 import {
   inAreas,
+  isInProgressState,
+  isOpenTask,
   reconcile,
   type Item,
   type Person,
@@ -80,8 +82,7 @@ const fold = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 const openTask = (i: Item) =>
-  /^task$/i.test(i.type ?? "") &&
-  !/^(closed|done|removed|resolved)$/i.test(i.state);
+  /^task$/i.test(i.type ?? "") && isOpenTask(i.state);
 
 /** Mirrors the TFS read: Active parents with open Tasks owned by roster accounts. */
 export function inProgress(workItems: Item[], w: Workspace): Item[] {
@@ -91,7 +92,10 @@ export function inProgress(workItems: Item[], w: Workspace): Item[] {
   const parentOf = (id: number) =>
     workItems.find((p) => p.children?.some((c) => c.id === id))?.id;
   return workItems.flatMap((parent) => {
-    if (!/^active$/i.test(parent.state) || !inAreas(w.areaPaths, parent.areaPath))
+    if (
+      !isInProgressState(parent.state) ||
+      !inAreas(w.areaPaths, parent.areaPath)
+    )
       return [];
     const tasks = (parent.children ?? []).filter(
       (c) => openTask(c) && accounts.has((c.assignedTo ?? "").toLowerCase()),

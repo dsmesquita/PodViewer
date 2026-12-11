@@ -110,13 +110,17 @@ The Base page lists the **available members** and organises Base work in tabs.
 
 ### In Progress (default tab)
 
-Shows what people in Base are working on right now: every **Active** work item under which a Base member owns an **open Task** (any state except Closed, Done, Removed or Resolved). Expanding an item shows only those Base members' Tasks.
+Shows what people in Base are working on right now, with **one card per person in Base**. Each card lists the **Active** or **New** work items under which that person owns an **open Task** (any state except Closed, Done, Removed or Resolved), with their Tasks listed directly beneath. If two people work on the same item, it appears on both cards, each with that person's own Tasks. People with nothing open show **No open Tasks**, so it is easy to see who is free.
 
 When the work belongs to an open pod, the item carries the **pod name** — the Base member is giving that pod a hand. This does not make them a pod member.
 
-The list comes from the last Refresh. Who counts as Base is worked out live, so moving someone into a pod removes their work from the tab straight away.
+The list comes from the last Refresh. Who counts as Base is worked out live, so moving someone into a pod removes their card straight away.
 
 ![Base — In Progress](images/base-in-progress.png)
+
+**Focus on one person:** select someone in **Available members** to show only their card; the chip stays highlighted and the tab count follows. Select them again, or **Clear**, to show everyone. The selection only affects In Progress, and resets when you leave Base.
+
+![Base — In Progress for one member](images/base-in-progress-member.png)
 
 ### Features, User Stories and Bugs
 
@@ -270,7 +274,7 @@ Open one of the pods linked in the Base panel, expand **Pod membership** and sel
 
 **See who in Base is helping a pod**
 
-Open **Base → In Progress**. Items labelled with a pod name are pod work with Tasks owned by Base members.
+Open **Base → In Progress**. Work items labelled with a pod name are pod work where the person on that card owns Tasks. Select a person in **Available members** to see only their work.
 
 **Prepare work for Base**
 
@@ -282,7 +286,7 @@ Tag Features, User Stories or Bugs `BaseReady` in TFS (or add them by ID) and re
 
 **Does Pod Viewer change my TFS data?** Only when you create Tasks through the Create Tasks dialog. Membership changes, dates, names, tags and closures stay on your PC.
 
-**Why is the In Progress tab empty?** Check that Team Members have TFS accounts mapped, that the Tasks are open and assigned to people currently in Base, that their parent item is **Active**, and that it is inside your Area Paths. Then select **Refresh**.
+**Why is the In Progress tab empty?** Check that Team Members have TFS accounts mapped, that the Tasks are open and assigned to people currently in Base, that their parent item is **Active** or **New**, and that it is inside your Area Paths. Then select **Refresh**. If a person is highlighted in **Available members**, select them again to show everyone.
 
 **Why can't I see a pod?** Check the CM Pod owner filter and Area Paths, turn on **Show past pods** or **Show future pods**, and look for the warning bar about hidden pods.
 

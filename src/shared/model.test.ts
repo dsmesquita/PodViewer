@@ -3,6 +3,7 @@ import {
   assignedMember,
   assignments,
   baseInProgress,
+  baseWorkByMember,
   conflicts,
   dateOf,
   edit,
@@ -215,17 +216,46 @@ describe("Base in progress", () => {
     const w = sample();
     w.inProgress = [
       parent(1, "Active", [task(11, "Inês Ferreira"), task(12, "Ana Martins")]),
-      parent(2, "New", [task(21, "João Sousa")]),
+      parent(2, "Proposed", [task(21, "João Sousa")]),
       parent(3, "Active", [task(31, "João Sousa", "Closed")]),
       { ...parent(170001, "Active", [task(41, "João Sousa", "New")]) },
+      parent(4, "New", [task(51, "João Sousa"), task(52, "Inês Ferreira")]),
     ];
     return w;
   };
-  it("lists Active work by the open Tasks of people in Base only", () => {
+  it("lists Active and New work by the open Tasks of people in Base only", () => {
     const work = baseInProgress(workspace());
-    expect(work.map((entry) => entry.item.id)).toEqual([1, 170001]);
+    expect(work.map((entry) => entry.item.id)).toEqual([1, 170001, 4]);
     expect(work[0].tasks.map((t) => t.id)).toEqual([11]);
     expect(work[1].tasks.map((t) => t.id)).toEqual([41]);
+    expect(work[2].tasks.map((t) => t.id)).toEqual([51, 52]);
+  });
+  it("groups work by Base member, splitting shared work items", () => {
+    const groups = baseWorkByMember(workspace());
+    const byName = Object.fromEntries(
+      groups.map((g) => [
+        g.member.name,
+        g.work.map((w) => [w.item.id, w.tasks.map((t) => t.id)]),
+      ]),
+    );
+    // Everyone in Base is listed, in roster order, even without work.
+    expect(groups.map((g) => g.member.name)).toEqual([
+      "Inês Ferreira",
+      "João Sousa",
+    ]);
+    expect(byName["Inês Ferreira"]).toEqual([
+      [1, [11]],
+      [4, [52]],
+    ]);
+    expect(byName["João Sousa"]).toEqual([
+      [170001, [41]],
+      [4, [51]],
+    ]);
+    const w = workspace();
+    w.inProgress = [];
+    expect(baseWorkByMember(w).every((g) => g.work.length === 0)).toBe(true);
+    const moved = baseWorkByMember(move(workspace(), "4", "1"));
+    expect(moved.map((g) => g.member.name)).toEqual(["João Sousa"]);
   });
   it("labels support work on an open pod", () => {
     const [own, support] = baseInProgress(workspace());
@@ -234,16 +264,20 @@ describe("Base in progress", () => {
   });
   it("follows membership: joining an active pod removes someone, a reservation does not", () => {
     let w = move(workspace(), "4", "1");
-    expect(baseInProgress(w).map((entry) => entry.item.id)).toEqual([170001]);
+    expect(baseInProgress(w).map((entry) => entry.item.id)).toEqual([
+      170001, 4,
+    ]);
     w = edit(workspace(), "2", { start: shift(5), members: ["4"] });
     expect(baseInProgress(w).map((entry) => entry.item.id)).toEqual([
-      1, 170001,
+      1, 170001, 4,
     ]);
   });
   it("skips Tasks whose owner cannot be matched to one Team Member", () => {
     const w = workspace();
     w.roster.push({ id: "dup", name: "Inês Ferreira" });
-    expect(baseInProgress(w).map((entry) => entry.item.id)).toEqual([170001]);
+    const work = baseInProgress(w);
+    expect(work.map((entry) => entry.item.id)).toEqual([170001, 4]);
+    expect(work[1].tasks.map((t) => t.id)).toEqual([51]);
   });
 });
 

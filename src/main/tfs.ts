@@ -2,6 +2,7 @@ import { net, session } from "electron";
 import { parseTfsUrl } from "./url";
 import {
   dateOf,
+  isInProgressState,
   type Person,
   type Pod,
   type Item,
@@ -301,7 +302,7 @@ export async function fetchBoard(
     pods.some((p) => p.feature.id === r.id) ||
     w.pods.some((p) => p.feature.id === r.id && !w.overrides[p.id]?.closed);
   const typeOf = (r: Raw) => String(r.fields["System.WorkItemType"] || "");
-  // Read-only: open Tasks owned by Team Members, grouped under their Active parents.
+  // Read-only: open Tasks owned by Team Members, grouped under their Active or New parents.
   // Who is currently in Base is decided when the tab is shown, not here.
   const parentOf = (r: Raw) =>
     Number(
@@ -331,13 +332,13 @@ export async function fetchBoard(
   const openTasks = (await batch(taskIds)).filter(
     (r) => inScope(r) && typeOf(r) === "Task" && !finished(r) && !!parentOf(r),
   );
-  const activeParents = (
+  const progressParents = (
     await batch(openTasks.map((r) => parentOf(r)!))
   ).filter(
     (r) =>
-      inScope(r) && /^active$/i.test(String(r.fields["System.State"] || "")),
+      inScope(r) && isInProgressState(String(r.fields["System.State"] || "")),
   );
-  const inProgress: Item[] = activeParents.map((p) => ({
+  const inProgress: Item[] = progressParents.map((p) => ({
     ...item(p),
     parentId: parentOf(p),
     children: openTasks
