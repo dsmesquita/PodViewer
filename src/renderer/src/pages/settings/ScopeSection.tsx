@@ -21,7 +21,7 @@ export default function ScopeSection() {
         hint="One per line. Each includes its descendants."
       >
         <Textarea
-          key={workspace.refreshed}
+          key={`${workspace.refreshed}|${workspace.areaPaths.join("|")}`}
           resize="vertical"
           rows={3}
           defaultValue={workspace.areaPaths.join("\n")}

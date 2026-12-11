@@ -1,4 +1,5 @@
 import type { Item, Person, Workspace } from "./model";
+import type { SettingsFile } from "./settings";
 
 /** The typed contract between the renderer and main, shared by preload, main and mocks. */
 export type Result<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -38,6 +39,10 @@ export interface PodViewerApi {
   item(id: number): Promise<Result<Item>>;
   tasks(id: number, drafts: TaskDraft[]): Promise<Result<TaskResult[]>>;
   open(url: string): Promise<void>;
+  /** Saves shareable settings to a file the user picks; the path, or null if cancelled. */
+  exportSettings(): Promise<Result<string | null>>;
+  /** Reads and validates a settings file the user picks, or null if cancelled. Applying it is up to the renderer. */
+  readSettings(): Promise<Result<SettingsFile | null>>;
 }
 
 export const IpcChannel = {
@@ -49,6 +54,8 @@ export const IpcChannel = {
   item: "item",
   tasks: "tasks",
   open: "open",
+  exportSettings: "exportSettings",
+  readSettings: "readSettings",
 } as const satisfies Record<keyof PodViewerApi, string>;
 
 export const isTaskDraft = (value: unknown): value is TaskDraft => {

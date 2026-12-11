@@ -1,8 +1,15 @@
 import { app, BrowserWindow, dialog, nativeTheme } from "electron";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createTfsBackend, type Backend } from "./backend";
 import { encryptPat } from "./credentials";
-import { createHandlers, loadState, type MainState } from "./handlers";
+import {
+  createHandlers,
+  loadState,
+  maxSettingsBytes,
+  type MainState,
+  type SettingsFiles,
+} from "./handlers";
 import { registerIpc } from "./ipc";
 import { createJsonStore } from "./storage";
 
@@ -19,6 +26,42 @@ const mockDir =
 if (mockDir) app.setPath("userData", join(mockDir, ".profile"));
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+const jsonFilter = [{ name: "Pod Viewer settings", extensions: ["json"] }];
+
+/** Native pickers for settings files. Looked up on `dialog` at call time. */
+const settingsFiles: SettingsFiles = {
+  async save(defaultName, text) {
+    const window = BrowserWindow.getFocusedWindow();
+    const options = {
+      title: "Export settings",
+      defaultPath: join(app.getPath("documents"), defaultName),
+      filters: jsonFilter,
+    };
+    const result = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return null;
+    await writeFile(result.filePath, text, "utf8");
+    return result.filePath;
+  },
+  async open() {
+    const window = BrowserWindow.getFocusedWindow();
+    const options = {
+      title: "Import settings",
+      filters: jsonFilter,
+      properties: ["openFile" as const],
+    };
+    const result = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options);
+    const [file] = result.filePaths;
+    if (result.canceled || !file) return null;
+    if ((await stat(file)).size > maxSettingsBytes)
+      throw Error("This file is too large to be a Pod Viewer settings file.");
+    return readFile(file, "utf8");
+  },
+};
 
 async function createWindow() {
   const win = new BrowserWindow({
@@ -68,7 +111,9 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
-  registerIpc(createHandlers({ state, store, backend, encryptPat }));
+  registerIpc(
+    createHandlers({ state, store, backend, encryptPat, files: settingsFiles }),
+  );
   await createWindow();
 });
 

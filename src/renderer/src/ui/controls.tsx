@@ -12,6 +12,8 @@ import {
   AddRegular,
   ArrowClockwiseRegular,
   ArrowExpandRegular,
+  ArrowExportUpRegular,
+  ArrowImportRegular,
   ArrowMinimizeRegular,
   ArrowUndoRegular,
   CheckmarkCircleRegular,
@@ -46,6 +48,8 @@ const icons = {
   down: ChevronDownRegular,
   search: SearchRegular,
   personAdd: PersonAddRegular,
+  export: ArrowExportUpRegular,
+  import: ArrowImportRegular,
 };
 export type IconName = keyof typeof icons;
 

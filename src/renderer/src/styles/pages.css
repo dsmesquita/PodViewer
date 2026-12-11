@@ -176,6 +176,14 @@
   flex-direction: column;
   align-items: flex-start;
 }
+.settings-section h3 {
+  margin-top: var(--app-gap-action);
+}
+.import-sections {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--app-gap-form);
+}
 
 /* Skills */
 .skills {

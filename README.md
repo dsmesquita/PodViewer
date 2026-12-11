@@ -10,7 +10,7 @@ For a guided tour with screenshots, see the [user guide](docs/PodViewer-User-Gui
 
 ## Install
 
-Run the installer from `release/` (for example `Pod Viewer 0.7.1 Setup.exe`). It installs per user and needs no administrator rights; it is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Upgrading keeps your data.
+Run the installer from `release/` (for example `Pod Viewer 0.8.0 Setup.exe`). It installs per user and needs no administrator rights; it is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Upgrading keeps your data.
 
 Your machine must reach the TFS server (corporate network or VPN), and Windows must trust its HTTPS certificate.
 
@@ -62,7 +62,14 @@ Tags match exactly and ignore case. Every tab is limited to the selected Area Pa
 
 **Skills.** The **Members** tab shows ratings as Learning (red), Working (yellow) and Experienced (green). **Manage skills** opens a grid with one row per skill (rated ones first) and a column per level: click a cell to set a level, click the checked cell to clear it. The **Skills** tab manages the catalog; removing a skill also removes its ratings and pod tags.
 
-**Settings.** Connection, scope, field mapping, task templates, appearance (follow Windows, Light or Dark), team members, import diagnostics and workspace tools (sample data, replace workspace).
+**Settings.** Connection, scope, field mapping, task templates, appearance (follow Windows, Light or Dark), team members, import diagnostics and workspace tools (sharing settings, sample data).
+
+**Sharing settings.** Settings → Workspace → **Export settings…** saves a `PodViewer-settings.json` file that a teammate opens with **Import settings…**.
+
+- **Included:** board URL; Area Paths, Base lane and CM Pod owners; field mapping; task templates; Team members (name, TFS account and identity); the skills catalog.
+- **Never included:** the PAT or its encrypted form, the authentication choice, the theme, skill ratings, pods, local overrides (names, dates, members, tags, closures), membership history, pinned Base items or any TFS snapshot. The file is built from a fixed list of allowed fields, and import reads back only those fields, ignoring anything else in the file.
+- **Import** shows each section with a summary and a **Select all** option; only the ticked sections apply. Board URL, scope and field mapping replace the local values. Team members are matched by TFS account or identity (or by name when neither has one): matches keep their local identity, so ratings and pod changes stay attached, and newcomers are added. Templates and skills merge by name. Nothing on the PC is deleted.
+- If the board or Area Paths change, the dialog warns that settings are meant for the same domain, and pods refresh from TFS after the import. Each person still enters their own PAT.
 
 ## What TFS sees
 
@@ -70,7 +77,7 @@ Refresh reads the board, team area settings, work-item types and fields, and run
 
 ## Storage and security
 
-Data lives in `%APPDATA%\PodViewer`: `workspace.json` holds the TFS snapshot, local overrides, roster, skills and membership history; `connection.json` holds connection preferences and a DPAPI-encrypted PAT that never returns to the renderer and only works for your Windows account on that machine. Back up the folder while the app is closed. The last successful snapshot stays available offline. Use a separate workspace for a different domain.
+Data lives in `%APPDATA%\PodViewer`: `workspace.json` holds the TFS snapshot, local overrides, roster, skills and membership history; `connection.json` holds connection preferences and a DPAPI-encrypted PAT that never returns to the renderer and only works for your Windows account on that machine. Exported settings files are built in main from the saved workspace and never read `connection.json`. Back up the folder while the app is closed. The last successful snapshot stays available offline. Use a separate workspace for a different domain.
 
 Older workspaces migrate automatically (currently to version 4). Shared editing, automatic staffing recommendations (pod skill tags prepare for them) and historical TFS reconstruction are not included.
 
@@ -92,6 +99,7 @@ Code layout: `src/shared/model.ts` holds the domain rules, `src/shared/api.ts` t
 
 ## Release history
 
+- **0.8.0** — **Export settings** and **Import settings** in Settings → Workspace, for sharing setup with the team: never the PAT, ratings or local planning; import previews each section, offers Select all, and merges without deleting anything.
 - **0.7.1** — Base **In Progress** tab (default): Active work items with open Tasks owned by Base members, labelled when they belong to a pod. Refresh adds a read-only query for Team Members' open Tasks.
 - **0.7.0** — Full-window layout with a fixed footer. Base tabs for `BaseReady` Features, User Stories and Bugs and `PodReady` Next Features, with inline expansion. Future pods and reservations, **Show future pods**, planned timeline bars. One active pod or Base, with conflicts resolved by Keep here. Pods with warnings hidden until closed. **Add to Team Members** from a pod, pod skill tags, skills grid. Removed the hard-coded 16 November 2026 first-import start (workspace version 4).
 - **0.6** — Company catalog blue and a theme choice (follow Windows, Light, Dark). 0.6.1: Refresh skips deleted or inaccessible work items instead of failing.

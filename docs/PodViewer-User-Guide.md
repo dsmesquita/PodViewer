@@ -214,11 +214,44 @@ Area path, iteration and tags are copied from the parent. Each row reports **cre
 | Appearance     | Follow Windows, Light or Dark                                               |
 | Team members   | Roster and TFS accounts                                                     |
 | Diagnostics    | Problems found on the board (for example two Features in one lane)          |
-| Workspace      | Sample data and workspace tools                                             |
+| Workspace      | Share settings with the team, sample data                                   |
 
 Pod Viewer also works in a dark theme:
 
 ![Dark theme](images/dark-base.png)
+
+---
+
+## Sharing settings with the team
+
+Set Pod Viewer up once and share it: **Settings → Workspace → Share settings**.
+
+![Share settings](images/settings-share.png)
+
+**Export settings…** saves a file (by default `PodViewer-settings.json` in Documents) that you can send to teammates.
+
+| A settings file includes                | A settings file never includes                       |
+| --------------------------------------- | ---------------------------------------------------- |
+| Board URL                               | Your access token (PAT), even encrypted              |
+| Area Paths, Base lane and CM Pod owners | Your authentication choice and theme                 |
+| CM POD field mapping                    | Skill ratings                                        |
+| Task templates                          | Pods, local names, dates, members, tags and closures |
+| Team members (name and TFS account)     | Membership history and pinned Base items             |
+| Skills catalog (skill names)            | Any data read from TFS                               |
+
+**Import settings…** opens the file and shows what each section would do, for example _"1 new, 2 matched to existing members"_. Tick the sections you want, or **Select all**, then select **Import settings**.
+
+![Import settings](images/settings-import.png)
+
+How importing works:
+
+- **Board URL, scope and field mapping** replace your current values.
+- **Team members** are matched by TFS account. A matched person keeps their skill ratings and pod changes; new people are added.
+- **Task templates and skills** are merged by name.
+- **Nothing on your PC is deleted**, and your ratings, pods and local planning stay as they are.
+- If the file changes the board or the Area Paths, a warning appears: settings are meant for the same domain. Pods refresh from TFS after the import.
+
+> After importing, each person still chooses their own authentication in **Settings → TFS connection** and, if needed, enters their own token.
 
 ---
 
@@ -258,3 +291,5 @@ Tag Features, User Stories or Bugs `BaseReady` in TFS (or add them by ID) and re
 **Can I use it offline?** Yes. The last successful refresh stays available; the footer shows when you are offline.
 
 **Where is my data?** In `%APPDATA%\PodViewer` on your PC. The access token is encrypted for your Windows account.
+
+**Can I give my setup to a new colleague?** Yes: **Settings → Workspace → Export settings…**, and they use **Import settings…**. The file never contains your token, ratings or local planning (see [Sharing settings with the team](#sharing-settings-with-the-team)).

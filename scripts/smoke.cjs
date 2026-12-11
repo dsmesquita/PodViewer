@@ -1,5 +1,5 @@
 const { _electron: electron } = require("playwright");
-const { mkdtemp, readFile, rm } = require("node:fs/promises");
+const { mkdtemp, readFile, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const http = require("node:http");
@@ -696,10 +696,115 @@ const assert = require("node:assert/strict");
     await page.getByLabel("Show past pods").check();
     await page.getByText("Local pod name", { exact: true }).waitFor();
 
+    // Settings files: never the PAT or local planning; imports merge chosen sections.
+    await nav("Settings").click();
+    const usePat = process.platform === "win32"; // DPAPI-backed encryption
+    if (usePat) {
+      await page.getByLabel("Authentication").selectOption("pat");
+      await page.getByLabel("Personal access token").fill("smoke-pat-value");
+      await page
+        .getByRole("button", { name: "Save connection & refresh" })
+        .click();
+      await page
+        .locator(".fui-ToastTitle")
+        .getByText("Connection settings saved", { exact: true })
+        .waitFor();
+    }
+    const connectionBefore = await readFile(
+      join(dir, "connection.json"),
+      "utf8",
+    );
+    const exported = join(dir, "exported-settings.json");
+    const crafted = join(dir, "crafted-settings.json");
+    await writeFile(
+      crafted,
+      JSON.stringify({
+        format: "pod-viewer-settings",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        pat: "injected-token",
+        settings: {
+          cipher: "injected-token",
+          team: [
+            { name: "Carla", account: "DOMAIN\\carla" },
+            {
+              name: "Ana Renamed",
+              account: "domain\\ANA",
+              pat: "injected-token",
+            },
+          ],
+          skills: ["SQL", "validation"],
+          templates: [{ name: "REVIEW", prefixes: ["REVIEW"] }],
+        },
+      }),
+    );
+    await app.evaluate(
+      ({ dialog }, paths) => {
+        dialog.showSaveDialog = async () => ({
+          canceled: false,
+          filePath: paths.exported,
+        });
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [paths.crafted],
+        });
+      },
+      { exported, crafted },
+    );
+    await button("Export settings…").click();
+    await page
+      .locator(".fui-ToastTitle")
+      .getByText(/^Settings exported to /)
+      .waitFor();
+    const shared = await readFile(exported, "utf8");
+    const cipher = JSON.parse(connectionBefore).cipher;
+    if (usePat) assert(cipher, "the PAT was stored");
+    assert(!shared.includes("smoke-pat-value"));
+    if (cipher) assert(!shared.includes(cipher));
+    for (const key of ["cipher", "levels", "overrides", "pods", "history"])
+      assert(!shared.includes(`"${key}"`), `export leaks ${key}`);
+    assert.deepEqual(
+      JSON.parse(shared).settings.team.map((m) => m.name),
+      ["Ana", "Miguel", "Bea", "Rita"],
+    );
+    await button("Import settings…").click();
+    await dialog().getByText("1 new, 1 matched to existing members").waitFor();
+    await dialog().getByLabel("Select all").check();
+    await inDialog("Import settings").click();
+    await page
+      .locator(".fui-ToastTitle")
+      .getByText("Settings imported", { exact: true })
+      .waitFor();
+    await page.getByText("Carla", { exact: true }).waitFor();
+    await page.getByText("Ana Renamed", { exact: true }).waitFor();
+    assert.equal(errors.length, 0);
+    await page.waitForTimeout(300);
     await app.close();
     app = null;
+    const after = JSON.parse(
+      await readFile(join(dir, "workspace.json"), "utf8"),
+    );
+    const afterText = JSON.stringify(after);
+    assert(!afterText.includes("injected-token"));
+    assert.equal(
+      await readFile(join(dir, "connection.json"), "utf8"),
+      connectionBefore,
+      "import never touches the connection or PAT",
+    );
+    assert.deepEqual(
+      after.roster.map((m) => m.name),
+      ["Ana Renamed", "Miguel", "Bea", "Rita", "Carla"],
+    );
+    assert.equal(after.roster[0].id, saved.roster[0].id);
+    assert.equal(after.levels[after.roster[0].id].Validation, 4);
+    assert.deepEqual(after.skills, ["Validation", "SQL"]);
+    assert(after.taskTemplates.some((t) => t.name === "REVIEW"));
+    assert.deepEqual(after.overrides, {
+      ...saved.overrides,
+      "board:cm20": after.overrides["board:cm20"],
+    });
     console.log(
-      "Electron smoke passed: layout, TFS discovery, Base In Progress and tagged work, roster mapping, future and hidden pods, skill tags and grid, persistence and offline restart; only reviewed task creation writes.",
+      "Electron smoke passed: layout, TFS discovery, Base In Progress and tagged work, roster mapping, future and hidden pods, skill tags and grid, persistence, offline restart and settings export/import without the PAT; only reviewed task creation writes.",
     );
   } finally {
     if (app) await app.close();

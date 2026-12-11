@@ -10,7 +10,7 @@ Run `npm run check`, `npm run build`, then `node scripts/smoke.cjs` (use `xvfb-r
 
 Update README.md for changes in user-visible behavior, and keep the user guide (`docs/PodViewer-User-Guide.md`, the source for the team's Loop page) and its screenshots in `docs/images/` in step; capture screenshots from mock data, never from live TFS. Source is independent of SprintViewer; don't modify that project as part of this app.
 
-Domain rules to preserve: a person belongs to one active pod or to Base (conflicts are flagged and resolved locally, never by rewriting TFS); future pods only reserve people; pods with warnings are hidden but keep their members until closed; Base membership and the In Progress tab are derived at render time from the latest snapshot.
+Domain rules to preserve: a person belongs to one active pod or to Base (conflicts are flagged and resolved locally, never by rewriting TFS); future pods only reserve people; pods with warnings are hidden but keep their members until closed; Base membership and the In Progress tab are derived at render time from the latest snapshot. Settings files (`src/shared/settings.ts`) are allow-listed both ways: never add the PAT, authentication, ratings or local planning to them, and import must merge without deleting.
 
 ## Frontend conventions
 

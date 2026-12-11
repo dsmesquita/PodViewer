@@ -133,6 +133,8 @@ function useWorkspaceStore() {
     persist,
     refresh,
     patchPod,
+    /** Resolves once every pending save has reached main. */
+    whenSaved: () => saving.current,
     closurePrompt,
     clearClosurePrompt: () => setClosurePrompt(undefined),
   };

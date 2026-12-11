@@ -10,6 +10,8 @@ const api = {
   item: (id) => ipcRenderer.invoke(IpcChannel.item, id),
   tasks: (id, drafts) => ipcRenderer.invoke(IpcChannel.tasks, id, drafts),
   open: (url) => ipcRenderer.invoke(IpcChannel.open, url),
+  exportSettings: () => ipcRenderer.invoke(IpcChannel.exportSettings),
+  readSettings: () => ipcRenderer.invoke(IpcChannel.readSettings),
 } satisfies PodViewerApi;
 
 contextBridge.exposeInMainWorld("api", api);

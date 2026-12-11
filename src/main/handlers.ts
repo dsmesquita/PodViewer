@@ -5,10 +5,22 @@ import {
   type Result,
 } from "../shared/api";
 import { emptyWorkspace, type Workspace } from "../shared/model";
+import { settingsOf, validateSettings } from "../shared/settings";
 import { validateWorkspace } from "../shared/validate";
 import type { Backend } from "./backend";
 import { readConnection, type Connection } from "./connection";
 import type { JsonStore } from "./storage";
+
+/** Native file pickers, supplied by the Electron entry point; absent in the browser preview. */
+export interface SettingsFiles {
+  /** Asks where to save and writes the text; the chosen path, or null if cancelled. */
+  save(defaultName: string, text: string): Promise<string | null>;
+  /** Asks for a file and returns its text, or null if cancelled. */
+  open(): Promise<string | null>;
+}
+
+/** Settings files are small; anything larger is not one. */
+export const maxSettingsBytes = 1_000_000;
 
 /**
  * Transport-agnostic API handlers. Electron registers them on ipcMain; the browser mock
@@ -25,7 +37,9 @@ export type Handlers = {
 };
 
 const safe = <T>(fn: () => Promise<T>): Promise<Result<T>> =>
-  fn()
+  // Starting inside a promise turns synchronous throws into failed results too.
+  Promise.resolve()
+    .then(fn)
     .then((value) => ({ ok: true as const, value }))
     .catch((e) => ({ ok: false as const, message: String(e?.message || e) }));
 
@@ -52,12 +66,21 @@ export function createHandlers({
   store,
   backend,
   encryptPat,
+  files,
 }: {
   state: MainState;
   store: JsonStore;
   backend: Backend;
   encryptPat: (token: string) => string;
+  files?: SettingsFiles;
 }): Handlers {
+  const pickers = () => {
+    if (!files)
+      throw Error(
+        "Settings import and export are available in the desktop app.",
+      );
+    return files;
+  };
   return {
     async load(): Promise<LoadResult> {
       return {
@@ -118,5 +141,30 @@ export function createHandlers({
       if (["https:", "http:"].includes(url.protocol))
         await backend.open(url.href);
     },
+    // Built from main's saved workspace through an allow-list; connection.json (and the
+    // PAT) is never read here.
+    exportSettings: () =>
+      safe(() =>
+        pickers().save(
+          "PodViewer-settings.json",
+          JSON.stringify(settingsOf(state.workspace), null, 2),
+        ),
+      ),
+    readSettings: () =>
+      safe(async () => {
+        const text = await pickers().open();
+        if (text === null) return null;
+        if (text.length > maxSettingsBytes)
+          throw Error(
+            "This file is too large to be a Pod Viewer settings file.",
+          );
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          throw Error("This file is not valid JSON.");
+        }
+        return validateSettings(parsed);
+      }),
   };
 }
