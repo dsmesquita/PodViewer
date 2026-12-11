@@ -18,6 +18,15 @@ body,
   height: 100%;
   margin: 0;
 }
+/* The app scrolls inside <main>; focus-trap sentinels must not scroll the window. */
+html,
+body {
+  overflow: hidden;
+}
+/* Only the app's own provider: Fluent copies the provider class onto portals in <body>. */
+#root > .fui-FluentProvider {
+  height: 100%;
+}
 
 /* An inner wrapper, not the FluentProvider: Fluent copies the provider's class onto portals. */
 .app-root {

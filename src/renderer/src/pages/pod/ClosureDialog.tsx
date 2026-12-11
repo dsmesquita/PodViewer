@@ -18,7 +18,10 @@ export default function ClosureDialog({
   onSave: (date: string) => void;
 }) {
   const [date, setDate] = useState(today);
-  const valid = !!date && date <= today() && (!start || date >= start);
+  // A pod that has not started yet can still be called off; any date up to today applies.
+  const planned = !!start && start > today();
+  const floor = planned ? undefined : start;
+  const valid = !!date && date <= today() && (!floor || date >= floor);
   return (
     <Modal
       title={prompted ? `${name} looks finished` : "Close pod"}
@@ -38,13 +41,17 @@ export default function ClosureDialog({
         required
         validationState={valid ? "none" : "error"}
         validationMessage={
-          valid ? undefined : "Choose a date between the pod start and today."
+          valid
+            ? undefined
+            : floor
+              ? "Choose a date between the pod start and today."
+              : "Choose a date no later than today."
         }
       >
         <Input
           type="date"
           value={date}
-          min={start}
+          min={floor}
           max={today()}
           onChange={(_, d) => setDate(d.value)}
         />

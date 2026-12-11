@@ -16,7 +16,7 @@ export default function FeaturePage({ item }: { item: Item }) {
     void load();
   }, [load]);
   return (
-    <section>
+    <section className="feature-page">
       <PageToolbar
         crumbs={[
           { label: "Base", onClick: () => navigate({ page: "base" }) },

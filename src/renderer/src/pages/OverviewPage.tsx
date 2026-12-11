@@ -2,6 +2,9 @@ import {
   isFeatureFinished,
   members,
   podName,
+  podPhase,
+  podStart,
+  podTags,
   stateCategory,
   visible,
   type Pod,
@@ -9,6 +12,7 @@ import {
 import { useShell } from "@/hooks/useShell";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { IconButton, StatusIcon } from "@/ui/controls";
+import { displayDate } from "@/ui/format";
 import { PeopleAvatars } from "@/ui/PersonAvatar";
 import { StateBadge } from "@/ui/StateBadge";
 import { WorkItemType } from "@/ui/WorkItemType";
@@ -38,8 +42,8 @@ function Progress({ pod }: { pod: Pod }) {
 /** Pod cards. The pod name is the card's single link; other controls sit above it. */
 export default function OverviewPage() {
   const { workspace } = useWorkspace();
-  const { navigate, previewPod, showPast } = useShell();
-  const pods = visible(workspace, showPast);
+  const { navigate, previewPod, showPast, showFuture } = useShell();
+  const pods = visible(workspace, { past: showPast, future: showFuture });
   const emptyLanes = workspace.lanes.filter(
     (l) =>
       l.id !== workspace.baseLane &&
@@ -50,20 +54,30 @@ export default function OverviewPage() {
       {pods.map((pod) => {
         const name = podName(workspace, pod);
         const closed = workspace.overrides[pod.id]?.closed;
+        const future = podPhase(workspace, pod) === "future";
+        const start = podStart(workspace, pod);
         const people = members(workspace, pod);
+        const tags = podTags(workspace, pod);
         return (
-          <article className="card pod-card" key={pod.id}>
+          <article
+            className={future ? "card pod-card future-pod" : "card pod-card"}
+            key={pod.id}
+          >
             <div className="cardtop">
               <WorkItemType type="Pod" />
               {closed ? (
                 <span className="eyebrow">Closed {closed}</span>
+              ) : future ? (
+                <span className="eyebrow">
+                  Future ·{" "}
+                  {start
+                    ? `starts ${displayDate(start)}`
+                    : "start date not set"}
+                </span>
               ) : (
                 <span className="eyebrow">
                   {pod.feature.column || pod.feature.state}
                 </span>
-              )}
-              {pod.missing && (
-                <StatusIcon message="Missing from the current board" />
               )}
               {isFeatureFinished(pod) && !closed && (
                 <StatusIcon
@@ -90,6 +104,15 @@ export default function OverviewPage() {
               <StateBadge state={pod.feature.state} />
             </p>
             <Progress pod={pod} />
+            {tags.length > 0 && (
+              <ul className="chip-list" aria-label={`Skill tags for ${name}`}>
+                {tags.map((tag) => (
+                  <li key={tag} className="skill-tag">
+                    {tag}
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="cardfooter">
               <div className="avatars">
                 <PeopleAvatars people={people} />

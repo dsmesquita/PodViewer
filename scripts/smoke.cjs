@@ -10,11 +10,39 @@ const assert = require("node:assert/strict");
   let port;
   const requests = [];
   let taskWrites = 0;
+  // Set later to move Pod Two's Feature off its lane, so the pod goes missing.
+  let podTwoLeft = false;
   const created = new Map();
+  const fixture = (id, type, title, extra = {}) => ({
+    id,
+    fields: {
+      "System.Title": title,
+      "System.State": "New",
+      "System.WorkItemType": type,
+      "System.AreaPath": "Product",
+      ...extra,
+    },
+  });
   const server = http.createServer((req, res) => {
     requests.push([req.method, req.url]);
     let value;
     const base = `http://127.0.0.1:${port}/Products/Product/_apis/wit/workitems/`;
+    if (req.method === "POST" && req.url.includes("/wiql")) {
+      // Read-only queries: Features by area, BaseReady/PodReady work by tag, and
+      // Team Members' open Tasks.
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        const ids = body.includes("= 'Task'")
+          ? [46]
+          : body.includes("System.Tags")
+            ? [40, 41]
+            : [10, 11];
+        res.end(JSON.stringify({ workItems: ids.map((id) => ({ id })) }));
+      });
+      return;
+    }
     if (req.method === "POST" && req.url.includes("/workitems/$Task")) {
       taskWrites++;
       if (taskWrites === 2) {
@@ -117,6 +145,58 @@ const assert = require("node:assert/strict");
           "System.AreaPath": "Product",
         },
       };
+    else if (req.url.includes("/workitems/40?"))
+      value = {
+        ...fixture(40, "User Story", "Base story", {
+          "System.Tags": "BaseReady",
+        }),
+        relations: [
+          { rel: "System.LinkTypes.Hierarchy-Forward", url: base + "44" },
+        ],
+      };
+    else if (req.url.includes("/workitems/41?"))
+      value = fixture(41, "Feature", "Next feature", {
+        "System.Tags": "PodReady",
+      });
+    else if (req.url.includes("/workitems/44?"))
+      value = fixture(44, "Task", "Base task");
+    else if (req.url.includes("/workitems/45?"))
+      value = fixture(45, "Bug", "Pinned bug");
+    else if (req.url.includes("/workitems?ids=46&"))
+      value = {
+        value: [
+          {
+            ...fixture(46, "Task", "Base support task", {
+              "System.State": "Active",
+              "System.AssignedTo": {
+                id: "bea",
+                displayName: "Bea",
+                uniqueName: "DOMAIN\\bea",
+              },
+            }),
+            relations: [
+              { rel: "System.LinkTypes.Hierarchy-Reverse", url: base + "30" },
+            ],
+          },
+        ],
+      };
+    else if (req.url.includes("/workitems?ids=30&"))
+      value = {
+        value: [
+          fixture(30, "Bug", "Fixture story", { "System.State": "Active" }),
+        ],
+      };
+    else if (req.url.includes("/workitems?ids=40"))
+      value = {
+        value: [
+          fixture(40, "User Story", "Base story", {
+            "System.Tags": "BaseReady",
+          }),
+          fixture(41, "Feature", "Next feature", {
+            "System.Tags": "PodReady",
+          }),
+        ],
+      };
     else if (req.url.includes("/boards/"))
       value = {
         id: "board",
@@ -167,7 +247,7 @@ const assert = require("node:assert/strict");
                   "System.WorkItemType": "Feature",
                   "System.State": "Active",
                   "System.AreaPath": "Product",
-                  "WEF.Row": "Pod Two",
+                  "WEF.Row": podTwoLeft ? "" : "Pod Two",
                 },
                 relations: [
                   { rel: "System.LinkTypes.Related", url: base + "21" },
@@ -190,6 +270,11 @@ const assert = require("node:assert/strict");
                     id: "ana",
                     displayName: "Ana",
                     uniqueName: "DOMAIN\\ana",
+                  },
+                  "Custom.Member2": {
+                    id: "rita",
+                    displayName: "Rita",
+                    uniqueName: "DOMAIN\\rita",
                   },
                   "System.CreatedDate": "2026-11-16T12:00:00Z",
                 },
@@ -231,7 +316,10 @@ const assert = require("node:assert/strict");
       };
     else if (req.url.includes("/fields"))
       value = {
-        value: [{ name: "Pod Member 1", referenceName: "Custom.Member1" }],
+        value: [
+          { name: "Pod Member 1", referenceName: "Custom.Member1" },
+          { name: "Pod Member 2", referenceName: "Custom.Member2" },
+        ],
       };
     else if (req.url.includes("workitemtypes"))
       value = { value: [{ name: "CM POD" }] };
@@ -274,6 +362,27 @@ const assert = require("node:assert/strict");
       .getByRole("button", { name: "Save connection & refresh" })
       .click();
     await page.getByText("Renato Ribeiro", { exact: true }).waitFor();
+    // The footer stays at the bottom of the window and only <main> scrolls.
+    const layout = () =>
+      page.evaluate(() => {
+        const d = globalThis.document;
+        d.querySelector("main").scrollTop = 1e6;
+        return {
+          footer: Math.round(
+            d.querySelector("footer").getBoundingClientRect().bottom,
+          ),
+          header: Math.round(
+            d.querySelector("header").getBoundingClientRect().top,
+          ),
+          height: globalThis.innerHeight,
+        };
+      });
+    const checkLayout = async () => {
+      const box = await layout();
+      assert.equal(box.footer, box.height, "footer is pinned to the bottom");
+      assert.equal(box.header, 0, "header stays in view");
+    };
+    await checkLayout();
     const button = (name) => page.getByRole("button", { name, exact: true });
     const dialog = () => page.getByRole("dialog").last();
     const inDialog = (name) =>
@@ -291,7 +400,13 @@ const assert = require("node:assert/strict");
     await inDialog("Search TFS").click();
     await inDialog("Miguel · DOMAIN\\miguel").click();
     await inDialog("Save").click();
+    // In no pod, so Bea stays in Base.
+    await button("Add member").click();
+    await dialog().getByLabel("Full name").fill("Bea");
+    await dialog().getByLabel("TFS account (optional)").fill("DOMAIN\\bea");
+    await inDialog("Save").click();
     await nav("Overview").click();
+    await checkLayout();
     await button("Open pod details for Pod One").click();
     await page.getByRole("dialog", { name: "Pod details" }).waitFor();
     assert(!page.url().includes("#pod/"));
@@ -311,6 +426,20 @@ const assert = require("node:assert/strict");
         .getAttribute("aria-expanded"),
       "false",
     );
+    // An unmatched CM POD member can join Team Members from the pod.
+    await page.getByRole("button", { name: /^Pod membership/ }).click();
+    await button("Add Rita to Team Members").click();
+    assert.equal(await dialog().getByLabel("Full name").inputValue(), "Rita");
+    assert.equal(
+      await dialog().getByLabel("TFS account (optional)").inputValue(),
+      "DOMAIN\\rita",
+    );
+    await inDialog("Save").click();
+    await page
+      .locator(".fui-ToastTitle")
+      .getByText("Rita added to Team Members", { exact: true })
+      .waitFor();
+    assert.equal(await button("Add Rita to Team Members").count(), 0);
     await memberCard("Ana")
       .getByText("Fixture story", { exact: true })
       .waitFor();
@@ -379,6 +508,47 @@ const assert = require("node:assert/strict");
     await page.getByText("Local pod name", { exact: true }).waitFor();
     await nav("Timeline").click();
     await page.locator(".timeline").waitFor();
+    // A later start makes Pod Two a future pod, shown only on request.
+    const inDays = (days) =>
+      new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+    await nav("Overview").click();
+    await button("Pod Two").click();
+    await page.waitForFunction(() =>
+      globalThis.location.hash.startsWith("#pod/"),
+    );
+    await page.getByLabel("Start", { exact: true }).fill(inDays(30));
+    await nav("Overview").click();
+    await page.getByText("Local pod name", { exact: true }).waitFor();
+    assert.equal(await button("Pod Two").count(), 0);
+    await page.getByLabel("Show future pods").check();
+    await button("Pod Two").waitFor();
+    await page.getByText(/^Future · starts/).waitFor();
+    await nav("Timeline").click();
+    await page.locator(".bar.planned").waitFor();
+    await nav("Overview").click();
+    await page.getByLabel("Show future pods").uncheck();
+    // When its Feature leaves the lane, Pod Two is hidden with a warning until closed.
+    podTwoLeft = true;
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.getByText(/^1 pod is hidden because of warnings/).waitFor();
+    await page.getByLabel("Show future pods").check();
+    assert.equal(
+      await page.locator(".pod-card").filter({ hasText: "Pod Two" }).count(),
+      0,
+    );
+    await page.getByLabel("Show future pods").uncheck();
+    await button("Pod Two").click();
+    await page.waitForFunction(() =>
+      globalThis.location.hash.startsWith("#pod/"),
+    );
+    await page
+      .getByRole("button", { name: "Close pod & return members to Base" })
+      .click();
+    await inDialog("Close pod").click();
+    await page.getByText(/^Closed \d{4}-\d{2}-\d{2}$/).waitFor();
+    await nav("Overview").click();
+    await page.getByText("Local pod name", { exact: true }).waitFor();
+    assert.equal(await page.getByText(/hidden because of warnings/).count(), 0);
     await nav("Settings").click();
     await page.locator("textarea").fill("Product\nProduct\\Other");
     await page.locator("textarea").press("Tab");
@@ -396,7 +566,13 @@ const assert = require("node:assert/strict");
     await inDialog("Save").click();
     await page.getByRole("tab", { name: "Members", exact: true }).click();
     await button("Manage skills for Ana").click();
-    await dialog().getByLabel("Validation").selectOption("4");
+    const cell = () =>
+      dialog().getByRole("button", {
+        name: "Validation: Experienced",
+        exact: true,
+      });
+    await cell().click();
+    assert.equal(await cell().getAttribute("aria-pressed"), "true");
     await inDialog("Cancel").click();
     assert.equal(
       await memberCard("Ana")
@@ -405,19 +581,50 @@ const assert = require("node:assert/strict");
       0,
     );
     await button("Manage skills for Ana").click();
-    await dialog().getByLabel("Validation").selectOption("4");
+    await dialog()
+      .getByRole("button", { name: "Validation: Learning", exact: true })
+      .click();
+    await cell().click();
+    assert.equal(
+      await dialog()
+        .getByRole("button", { name: "Validation: Learning", exact: true })
+        .getAttribute("aria-pressed"),
+      "false",
+    );
     await inDialog("Save").click();
     await memberCard("Ana")
       .locator(".level-4")
       .filter({ hasText: "Validation" })
       .waitFor();
     await nav("Base").click();
+    // In Progress opens first: Bea, in Base, supports Pod One's Bug with an open Task.
     await page
-      .getByRole("heading", {
-        name: "Unassigned Features & work items",
-        exact: true,
-      })
+      .getByRole("tab", { name: "In Progress (1)", selected: true })
       .waitFor();
+    const support = page
+      .locator(".work-item-panel")
+      .filter({ hasText: "Fixture story" });
+    await support
+      .locator(".panel-label")
+      .getByText("Local pod name", { exact: true })
+      .waitFor();
+    await support.getByRole("button", { name: "Expand Tasks" }).click();
+    await support.getByText("Base support task", { exact: true }).waitFor();
+    await page.getByRole("tab", { name: "User Stories (1)" }).click();
+    await button("Expand Tasks").click();
+    await page.getByText("Base task", { exact: true }).waitFor();
+    await page.getByLabel("Add work items by ID").fill("45");
+    await button("Add by ID").click();
+    await page.getByRole("tab", { name: "Bugs (1)" }).click();
+    await page.getByText("Pinned bug", { exact: true }).waitFor();
+    await page.getByRole("tab", { name: "Next Features (1)" }).click();
+    await button("Next feature").click();
+    await page.waitForFunction(() =>
+      globalThis.location.hash.startsWith("#feature/41"),
+    );
+    await page.getByText("No child work items yet.", { exact: true }).waitFor();
+    await nav("Base").click();
+    await checkLayout();
     await page
       .getByRole("button", { name: "Full screen", exact: true })
       .first()
@@ -430,7 +637,14 @@ const assert = require("node:assert/strict");
     await page.waitForFunction(() =>
       globalThis.location.hash.startsWith("#pod/"),
     );
+    await page.getByRole("combobox", { name: "Add skill tags" }).click();
+    await page.getByRole("option", { name: "Validation", exact: true }).click();
     await nav("Overview").click();
+    await page
+      .locator(".pod-card")
+      .filter({ hasText: "Local pod name" })
+      .getByText("Validation", { exact: true })
+      .waitFor();
     assert.equal(errors.length, 0);
     await page.waitForTimeout(300);
     await app.close();
@@ -438,11 +652,23 @@ const assert = require("node:assert/strict");
     const saved = JSON.parse(
       await readFile(join(dir, "workspace.json"), "utf8"),
     );
+    assert.equal(saved.version, 4);
     assert.equal(saved.overrides["board:cm20"].name, "Local pod name");
-    assert.equal(saved.roster.length, 2);
+    assert.deepEqual(saved.overrides["board:cm20"].tags, ["Validation"]);
+    assert.equal(saved.roster.length, 4);
     assert.equal(saved.levels[saved.roster[0].id].Validation, 4);
-    assert.equal(saved.overrides["board:cm20"].members.length, 2);
+    assert.equal(saved.overrides["board:cm20"].members.length, 3);
     assert.deepEqual(saved.overrides["board:cm21"].members, []);
+    assert(saved.overrides["board:cm21"].closed);
+    assert.deepEqual(saved.manualIds, [45]);
+    assert.deepEqual(
+      saved.nextFeatures.map((i) => i.id),
+      [41],
+    );
+    assert.deepEqual(
+      saved.inProgress.map((i) => [i.id, i.children.map((t) => t.id)]),
+      [[30, [46]]],
+    );
     assert(
       requests.every(
         ([method, url]) =>
@@ -473,7 +699,7 @@ const assert = require("node:assert/strict");
     await app.close();
     app = null;
     console.log(
-      "Electron smoke passed: TFS discovery, roster mapping, local edits, timeline, persistence and offline restart; only reviewed task creation writes.",
+      "Electron smoke passed: layout, TFS discovery, Base In Progress and tagged work, roster mapping, future and hidden pods, skill tags and grid, persistence and offline restart; only reviewed task creation writes.",
     );
   } finally {
     if (app) await app.close();

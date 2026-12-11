@@ -30,13 +30,17 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: var(--app-gap-section);
-  align-items: start;
+  align-items: stretch;
+}
+.workspace > section {
+  min-width: 0;
 }
 @media (max-width: 1100px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
   }
 }
 
@@ -147,6 +151,18 @@
   border-style: dashed;
   box-shadow: none;
   background: transparent;
+}
+.future-pod {
+  border-style: dashed;
+}
+.hidden-pods {
+  margin-bottom: var(--app-gap-section);
+}
+.base-sidebar .fui-MessageBarBody,
+.hidden-pods .fui-MessageBarBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-gap-action);
 }
 
 .base-sidebar {

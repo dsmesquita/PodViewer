@@ -12,7 +12,6 @@ import {
   edit,
   emptyWorkspace,
   pendingClosure,
-  today,
   type Override,
   type Pod,
   type Workspace,
@@ -101,7 +100,7 @@ function useWorkspaceStore() {
     };
   }, []);
 
-  /** Applies a local pod override after checking its date rules. */
+  /** Applies a local pod override after checking its date rules. Future starts plan a pod. */
   const patchPod = (pod: Pod, value: Partial<Override>) => {
     const override = workspace.overrides[pod.id];
     const start =
@@ -109,10 +108,6 @@ function useWorkspaceStore() {
     const expected =
       ("expected" in value ? value.expected : override?.expected) ||
       pod.expected;
-    if (value.start && value.start > today()) {
-      setError("Future pod starts are not supported in this version.");
-      return;
-    }
     if (
       ("start" in value || "expected" in value) &&
       expected &&

@@ -52,7 +52,9 @@ export default function RouteOutlet() {
     case "settings":
       return <SettingsPage />;
     case "feature": {
-      const item = workspace.baseItems.find((i) => i.id === route.id);
+      const item =
+        workspace.baseItems.find((i) => i.id === route.id) ??
+        workspace.nextFeatures?.find((i) => i.id === route.id);
       return item ? (
         <FeaturePage key={item.id} item={item} />
       ) : (

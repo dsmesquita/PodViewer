@@ -108,6 +108,8 @@ const pods: PodSpec[] = [
       item(42002, "User Story", "Resume batch after equipment fault", "Active", "Miguel Costa", [
         task("BUILD:: Resume flow", "Active", "Miguel Costa"),
         task("VAL:: Resume flow", "New", "Sofia Silva"),
+        // Support from Base: Carlos is in no active pod.
+        task("VAL:: Fault injection rig", "Active", "Carlos Nunes"),
       ]),
       item(42003, "User Story", "Audit trail for step transitions", "New", "Sofia Silva"),
       item(42004, "Bug", "Step timer drifts after daylight-saving change", "Active", "Ana Martins", [
@@ -162,7 +164,21 @@ const pods: PodSpec[] = [
       item(42041, "User Story", "Migrate label templates", "Closed", "Carlos Nunes"),
     ],
   },
+  {
+    // Starts in ten days: Ana stays active in Atlas, Inês stays in Base, both reserved here.
+    lane: "Pod Zenith",
+    feature: [41006, "Operator training mode", "New", "Ready"],
+    cm: 51006,
+    members: ["Inês Ferreira", "Ana Martins"],
+    started: 10,
+    expected: 40,
+    work: [
+      item(42071, "User Story", "Sandbox batches for trainees", "New", "Inês Ferreira"),
+    ],
+  },
 ];
+
+const tagged = (tag: string, entry: Item): Item => ({ ...entry, tags: tag });
 
 export function mockSeed(): MockData {
   nextTask = 90000;
@@ -220,13 +236,32 @@ export function mockSeed(): MockData {
     members: p.members.map((m) => m.id),
   }));
   w.baseItems = [
-    item(41010, "Feature", "Shift handover report", "New"),
-    item(41011, "Feature", "Equipment maintenance calendar", "Active"),
+    tagged("BaseReady", item(41010, "Feature", "Shift handover report", "New", undefined, [
+      item(42080, "User Story", "Handover summary per line", "New", "Pedro Santos", [
+        task("BUILD:: Summary query", "New", "Pedro Santos"),
+      ]),
+      item(42081, "Bug", "Handover totals double-count rework", "Active", undefined, [
+        task("BUILD:: Exclude rework from totals", "Active", "João Sousa"),
+        task("VAL:: Exclude rework from totals", "Closed", "Carlos Nunes"),
+      ]),
+    ])),
+    tagged("BaseReady", item(41011, "Feature", "Equipment maintenance calendar", "Active")),
+    tagged("BaseReady; Maintenance", item(42060, "User Story", "Export audit trail to PDF", "Active", "Inês Ferreira", [
+      task("BUILD:: PDF layout", "Active", "Inês Ferreira"),
+      task("VAL:: PDF layout", "New", "Sofia Silva"),
+    ])),
+    tagged("BaseReady", item(42061, "Bug", "Login banner overlaps on small screens", "New")),
     item(42050, "Bug", "Report export truncates long names", "Active", "João Sousa", [
       task("BUILD:: Widen export column", "New", "João Sousa"),
     ]),
   ];
   w.manualIds = [42050];
+  w.nextFeatures = [
+    tagged("PodReady", item(41020, "Feature", "Quality alerts dashboard", "New", undefined, [
+      item(42090, "User Story", "Alert when a lot exceeds tolerance", "New"),
+    ])),
+    tagged("PodReady", item(41021, "Feature", "Supplier certificate intake", "New")),
+  ];
   w.diagnostics = [
     "Pod Delta: no linked CM POD; cannot match an owner filter.",
     "Map the ambiguous Planned Close Date field in Settings.",
@@ -248,6 +283,7 @@ export function mockSeed(): MockData {
       ...(p.cm ? [p.cm] : []),
     ]),
     ...w.baseItems,
+    ...(w.nextFeatures ?? []),
   ]);
   return {
     workspace: w,

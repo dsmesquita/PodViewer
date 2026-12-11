@@ -5,6 +5,7 @@ import {
   PopoverSurface,
   PopoverTrigger,
   Spinner,
+  ToggleButton,
   Tooltip,
 } from "@fluentui/react-components";
 import {
@@ -14,6 +15,7 @@ import {
   ArrowMinimizeRegular,
   ArrowUndoRegular,
   CheckmarkCircleRegular,
+  CheckmarkRegular,
   ChevronDownRegular,
   ChevronRightRegular,
   DeleteRegular,
@@ -23,6 +25,7 @@ import {
   InfoRegular,
   OpenRegular,
   PanelRightRegular,
+  PersonAddRegular,
   SearchRegular,
   WarningRegular,
 } from "@fluentui/react-icons";
@@ -42,8 +45,33 @@ const icons = {
   right: ChevronRightRegular,
   down: ChevronDownRegular,
   search: SearchRegular,
+  personAdd: PersonAddRegular,
 };
 export type IconName = keyof typeof icons;
+
+/** A grid cell that is checked or not. The label is its accessible name and tooltip. */
+export function CheckCell({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Tooltip content={label} relationship="label">
+      <ToggleButton
+        aria-label={label}
+        className="check-cell"
+        appearance="subtle"
+        checked={checked}
+        icon={checked ? <CheckmarkRegular /> : <span aria-hidden />}
+        onClick={() => onChange(!checked)}
+      />
+    </Tooltip>
+  );
+}
 
 /** Icon-only button. The label is its accessible name and its hover/focus tooltip. */
 export function IconButton({

@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Field, Input, Tab, TabList } from "@fluentui/react-components";
-import type { Person } from "@shared/model";
+import { removeSkill as withoutSkill, type Person } from "@shared/model";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { ActionButton, IconButton } from "@/ui/controls";
 import Modal from "@/ui/Modal";
@@ -33,18 +33,7 @@ export default function SkillsPage() {
   );
 
   function removeSkill(skill: string) {
-    persist({
-      ...workspace,
-      skills: workspace.skills.filter((entry) => entry !== skill),
-      levels: Object.fromEntries(
-        Object.entries(workspace.levels).map(([personId, ratings]) => [
-          personId,
-          Object.fromEntries(
-            Object.entries(ratings).filter(([entry]) => entry !== skill),
-          ),
-        ]),
-      ),
-    });
+    persist(withoutSkill(workspace, skill));
   }
 
   return (
@@ -176,7 +165,9 @@ export default function SkillsPage() {
             setCatalogEdit(undefined);
           }}
         >
-          <p>Remove {catalogEdit.remove} and its member ratings?</p>
+          <p>
+            Remove {catalogEdit.remove}, its member ratings and its pod tags?
+          </p>
         </Modal>
       ) : (
         catalogEdit && (

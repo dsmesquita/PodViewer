@@ -1,7 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TaskResult } from "../../shared/api";
-import { reconcile, type Item, type Person, type Workspace } from "../../shared/model";
+import {
+  inAreas,
+  reconcile,
+  type Item,
+  type Person,
+  type Workspace,
+} from "../../shared/model";
 import { validateWorkspace } from "../../shared/validate";
 import type { Backend } from "../backend";
 import { mockSeed, type MockConfig, type MockData } from "./seed";
@@ -26,7 +32,7 @@ Nothing here is sent anywhere, and no TFS server is contacted.
 
 | File | Purpose |
 | --- | --- |
-| workspace.json | The "TFS snapshot": pods, lanes, Base items, diagnostics, plus the starting roster and skills. Edit it, then press Refresh. |
+| workspace.json | The "TFS snapshot": pods, lanes, Base items (as if tagged BaseReady or pinned by ID), Next Features (as if tagged PodReady), diagnostics, plus the starting roster and skills. Edit it, then press Refresh. |
 | work-items.json | Work-item details by ID, including child Tasks, used when expanding items. |
 | people.json | Identities returned by Settings → Search TFS. |
 | config.json | \`delayMs\` slows every call, \`failItemIds\` makes those item reads fail, \`failRefresh\` makes Refresh fail. |
@@ -73,6 +79,38 @@ async function readMock(dir: string): Promise<MockData> {
 const fold = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+const openTask = (i: Item) =>
+  /^task$/i.test(i.type ?? "") &&
+  !/^(closed|done|removed|resolved)$/i.test(i.state);
+
+/** Mirrors the TFS read: Active parents with open Tasks owned by roster accounts. */
+export function inProgress(workItems: Item[], w: Workspace): Item[] {
+  const accounts = new Set(
+    w.roster.flatMap((m) => (m.account ? [m.account.toLowerCase()] : [])),
+  );
+  const parentOf = (id: number) =>
+    workItems.find((p) => p.children?.some((c) => c.id === id))?.id;
+  return workItems.flatMap((parent) => {
+    if (!/^active$/i.test(parent.state) || !inAreas(w.areaPaths, parent.areaPath))
+      return [];
+    const tasks = (parent.children ?? []).filter(
+      (c) => openTask(c) && accounts.has((c.assignedTo ?? "").toLowerCase()),
+    );
+    if (!tasks.length) return [];
+    const { children: _children, ...rest } = parent;
+    return [
+      {
+        ...rest,
+        parentId: parentOf(parent.id),
+        children: tasks.map(({ children: _c, ...task }) => ({
+          ...task,
+          parentId: parent.id,
+        })),
+      },
+    ];
+  });
+}
+
 export function createMockBackend(dir: string): Backend {
   /** Tasks "created" during this session, keyed by parent ID. */
   const created = new Map<number, Item[]>();
@@ -93,7 +131,7 @@ export function createMockBackend(dir: string): Backend {
   return {
     kind: "mock",
     async refresh(current) {
-      const { workspace: seed, config } = await delayed();
+      const { workspace: seed, config, workItems } = await delayed();
       if (config.failRefresh)
         throw Error(
           "Mock TFS is unreachable (failRefresh is true in mock/config.json).",
@@ -112,6 +150,8 @@ export function createMockBackend(dir: string): Backend {
           ...seed.baseItems.filter((i) => !manual.some((m) => m.id === i.id)),
           ...manual,
         ],
+        nextFeatures: seed.nextFeatures ?? [],
+        inProgress: inProgress(workItems, current),
       };
     },
     async item(_, id) {
@@ -125,6 +165,7 @@ export function createMockBackend(dir: string): Backend {
           id,
         ) ??
         find(workspace.baseItems, id) ??
+        find(workspace.nextFeatures ?? [], id) ??
         find([...created.values()].flat(), id);
       if (!found) throw Error(`TFS 404: work item #${id} does not exist`);
       const children = (found.children ?? []).map((child) => ({

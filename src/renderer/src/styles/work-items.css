@@ -115,6 +115,16 @@ button.work-item-title:focus-visible {
   color: var(--colorNeutralForeground3);
   font-size: var(--fontSizeBase200);
 }
+.panel-label {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--borderRadiusMedium);
+  font-size: var(--fontSizeBase200);
+  color: var(--colorPaletteGreenForeground2);
+  background: var(--colorPaletteGreenBackground1);
+  border: 1px solid var(--colorPaletteGreenBorder1);
+  white-space: nowrap;
+}
 .state-badge {
   flex: none;
 }

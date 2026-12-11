@@ -1,5 +1,5 @@
 import { MessageBar, MessageBarBody } from "@fluentui/react-components";
-import { assignments, available, podName } from "@shared/model";
+import { available, conflicts, podName, reservations } from "@shared/model";
 import { useShell } from "@/hooks/useShell";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { ActionButton } from "@/ui/controls";
@@ -9,9 +9,7 @@ export default function BaseSidebar() {
   const { workspace } = useWorkspace();
   const { navigate, setBasePanel } = useShell();
   const people = available(workspace);
-  const conflicted = workspace.roster
-    .map((m) => ({ member: m, pods: assignments(workspace, m) }))
-    .filter(({ pods }) => pods.length > 1);
+  const conflicted = conflicts(workspace);
 
   return (
     <aside className="base-sidebar" aria-labelledby="base-sidebar-title">
@@ -37,9 +35,24 @@ export default function BaseSidebar() {
       {conflicted.map(({ member, pods }) => (
         <MessageBar key={member.id} intent="warning" layout="multiline">
           <MessageBarBody>
-            {member.name} is in{" "}
-            {pods.map((p) => podName(workspace, p)).join(" and ")}. Open a pod
-            and choose Keep here to resolve it.
+            <span>
+              {member.name} is in{" "}
+              {pods.map((p) => podName(workspace, p)).join(" and ")}. A person
+              belongs to one active pod or to Base: open a pod and choose Keep
+              here.
+            </span>
+            <span className="action-group">
+              {pods.map((p) => (
+                <ActionButton
+                  key={p.id}
+                  appearance="subtle"
+                  icon="open"
+                  onClick={() => navigate({ page: "pod", id: p.id })}
+                >
+                  {podName(workspace, p)}
+                </ActionButton>
+              ))}
+            </span>
           </MessageBarBody>
         </MessageBar>
       ))}
@@ -48,12 +61,19 @@ export default function BaseSidebar() {
           const skills = Object.entries(workspace.levels[m.id] || {})
             .filter(([, level]) => level >= 3)
             .map(([skill]) => skill);
+          const reserved = reservations(workspace, m);
           return (
             <li className="person" key={m.id}>
               <PersonAvatar person={m} />
               <div>
                 <strong>{m.name}</strong>
                 <small>{skills.join(" · ") || "Skills not recorded"}</small>
+                {reserved.length > 0 && (
+                  <small className="reserved-text">
+                    Reserved for{" "}
+                    {reserved.map((p) => podName(workspace, p)).join(", ")}
+                  </small>
+                )}
               </div>
             </li>
           );

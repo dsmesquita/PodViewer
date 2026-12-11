@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ToggleButton, Tooltip } from "@fluentui/react-components";
-import { podName, range, today, visible } from "@shared/model";
+import {
+  podName,
+  podPhase,
+  podStart,
+  range,
+  today,
+  visible,
+} from "@shared/model";
 import { useShell } from "@/hooks/useShell";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { displayDate } from "@/ui/format";
@@ -16,10 +23,10 @@ const tickFormat = new Intl.DateTimeFormat("en-GB", {
 /** Pod names open the pod page; bars open the preview. */
 export default function TimelinePage() {
   const { workspace } = useWorkspace();
-  const { navigate, previewPod, showPast } = useShell();
+  const { navigate, previewPod, showPast, showFuture } = useShell();
   const [scale, setScale] = useState<keyof typeof scales>("Days");
   const zoom = scales[scale];
-  const pods = visible(workspace, showPast);
+  const pods = visible(workspace, { past: showPast, future: showFuture });
   const r = range(workspace, pods);
   const now = today();
   const day = (s: string) =>
@@ -59,6 +66,9 @@ export default function TimelinePage() {
             <i className="legend-expected" aria-hidden /> Expected
           </li>
           <li>
+            <i className="legend-planned" aria-hidden /> Planned
+          </li>
+          <li>
             <i className="legend-today" aria-hidden /> Today
           </li>
         </ul>
@@ -79,9 +89,15 @@ export default function TimelinePage() {
           {pods.map((pod) => {
             const o = workspace.overrides[pod.id] || {};
             const name = podName(workspace, pod);
-            const start = o.start || pod.created;
-            const end = o.closed || now;
+            const start = podStart(workspace, pod);
             const expected = o.expected || pod.expected;
+            const future = podPhase(workspace, pod, now) === "future";
+            // Future pods draw their plan (start to expected finish), not elapsed time.
+            const end = future
+              ? expected && expected > (start || now)
+                ? expected
+                : start || now
+              : o.closed || now;
             return (
               <div className="track" key={pod.id}>
                 <Tooltip content={`Open ${name}`} relationship="description">
@@ -100,8 +116,8 @@ export default function TimelinePage() {
                     <>
                       <button
                         type="button"
-                        title={`Preview ${name}: ${pod.feature.title}`}
-                        className="bar"
+                        title={`Preview ${name}: ${pod.feature.title}${future ? " (planned)" : ""}`}
+                        className={future ? "bar planned" : "bar"}
                         onClick={() => previewPod(pod.id)}
                         style={{
                           left: day(start) * zoom,
@@ -113,7 +129,7 @@ export default function TimelinePage() {
                       >
                         {pod.feature.title}
                       </button>
-                      {!o.closed && expected && expected > now && (
+                      {!future && !o.closed && expected && expected > now && (
                         <span
                           className="forecast"
                           aria-hidden

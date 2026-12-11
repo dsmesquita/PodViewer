@@ -21,6 +21,33 @@ const feature = {
     { rel: "System.LinkTypes.Hierarchy-Forward", url: "https://tfs/30" },
   ],
 };
+const tagged = (id: number, type: string, tags: string) => ({
+  id,
+  fields: {
+    "System.AreaPath": "Product\\Domain",
+    "System.Title": `${type} ${id}`,
+    "System.State": "Active",
+    "System.WorkItemType": type,
+    "System.Tags": tags,
+  },
+});
+const child = (id: number, type: string, state: string, parent: number) => ({
+  id,
+  fields: {
+    "System.AreaPath": "Product\\Domain",
+    "System.Title": `${type} ${id}`,
+    "System.State": state,
+    "System.WorkItemType": type,
+    "System.AssignedTo": {
+      id: "ines",
+      displayName: "Inês",
+      uniqueName: "DOMAIN\\ines",
+    },
+  },
+  relations: [
+    { rel: "System.LinkTypes.Hierarchy-Reverse", url: "https://tfs/" + parent },
+  ],
+});
 beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (url: string, opts: any) => {
@@ -45,8 +72,43 @@ beforeEach(() => {
       };
     else if (url.includes("/wiql")) {
       expect(opts.body).toContain("UNDER");
-      value = { workItems: [{ id: 10 }] };
-    } else if (url.includes("/workitems?"))
+      value = opts.body.includes("[System.WorkItemType] = 'Task'")
+        ? { workItems: [60, 61, 62].map((id) => ({ id })) }
+        : opts.body.includes("System.Tags")
+          ? { workItems: [40, 41, 42, 43, 44].map((id) => ({ id })) }
+          : { workItems: [{ id: 10 }] };
+    } else if (url.includes("/workitems?ids=60"))
+      value = {
+        value: [
+          child(60, "Task", "Active", 70),
+          child(61, "Task", "Closed", 70),
+          child(62, "Task", "New", 71),
+        ],
+      };
+    else if (url.includes("/workitems?ids=70"))
+      value = {
+        value: [
+          child(70, "User Story", "Active", 10),
+          child(71, "Bug", "New", 10),
+        ],
+      };
+    else if (url.includes("/workitems?ids=40"))
+      value = {
+        value: [
+          tagged(40, "User Story", "BaseReady; UI"),
+          tagged(41, "Feature", "podready"),
+          {
+            ...tagged(42, "Bug", "BaseReady"),
+            fields: {
+              ...tagged(42, "Bug", "BaseReady").fields,
+              "System.AreaPath": "Elsewhere",
+            },
+          },
+          tagged(43, "Bug", "BaseReadyX"),
+          tagged(44, "Feature", "BaseReady"),
+        ],
+      };
+    else if (url.includes("/workitems?"))
       value = {
         value: url.includes("ids=10")
           ? [feature]
@@ -109,6 +171,52 @@ describe("read-only TFS discovery", () => {
       expect(["GET", "POST"]).toContain(opts.method);
       if (opts.method === "POST") expect(url).toContain("/wiql");
     }
+  });
+  it("reads BaseReady and PodReady work in scope with exact tag matches", async () => {
+    const w = emptyWorkspace();
+    w.boardUrl = "https://tfs/Products/Product/_boards/board/t/Domain/Features";
+    const r = await fetchBoard(w, { mode: "windows" });
+    const wiql = fetchMock.mock.calls
+      .map(([, opts]) => (opts.body ? JSON.parse(opts.body).query : ""))
+      .find((query: string) => query.includes("System.Tags"))!;
+    expect(wiql).toContain("[System.Tags] CONTAINS 'BaseReady'");
+    expect(wiql).toContain("[System.Tags] CONTAINS 'PodReady'");
+    expect(wiql).toContain("'User Story'");
+    expect(wiql).toContain("UNDER 'Product\\Domain'");
+    // 42 is outside the Area Paths and 43's tag only starts with BaseReady.
+    expect(r.baseItems.map((i) => i.id)).toEqual([40, 44]);
+    expect(r.nextFeatures.map((i) => i.id)).toEqual([41]);
+    expect(r.baseItems[0].tags).toBe("BaseReady; UI");
+    // No Team Member has an account, so no Task query runs.
+    expect(r.inProgress).toEqual([]);
+  });
+  it("groups Team Members' open Tasks under their Active parents", async () => {
+    const w = emptyWorkspace();
+    w.boardUrl = "https://tfs/Products/Product/_boards/board/t/Domain/Features";
+    w.roster = [
+      { id: "m1", name: "Inês", account: "DOMAIN\\ines" },
+      { id: "m2", name: "O'Neil", account: "DOMAIN\\o'neil" },
+      { id: "m3", name: "No account" },
+    ];
+    const r = await fetchBoard(w, { mode: "windows" });
+    const query = fetchMock.mock.calls
+      .map(([, opts]) => (opts.body ? JSON.parse(opts.body).query : ""))
+      .find((q: string) => q.includes("= 'Task'"))!;
+    expect(query).toContain(
+      "[System.AssignedTo] IN ('DOMAIN\\ines', 'DOMAIN\\o''neil')",
+    );
+    expect(query).toContain(
+      "[System.State] NOT IN ('Closed', 'Done', 'Removed', 'Resolved')",
+    );
+    expect(query).toContain("UNDER 'Product\\Domain'");
+    // 61 is closed; 71 is New, so its Task does not count.
+    expect(r.inProgress.map((i) => i.id)).toEqual([70]);
+    expect(r.inProgress[0].parentId).toBe(10);
+    expect(r.inProgress[0].children?.map((t) => [t.id, t.parentId])).toEqual([
+      [60, 70],
+    ]);
+    for (const [url, opts] of fetchMock.mock.calls)
+      if (opts.method === "POST") expect(url).toContain("/wiql");
   });
   it("reports authentication errors without replacing a saved snapshot", async () => {
     fetchMock.mockResolvedValue(new Response("Unauthorized", { status: 401 }));

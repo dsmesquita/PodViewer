@@ -1,4 +1,4 @@
-import type { Workspace } from "./model";
+import { today, type Workspace } from "./model";
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const string = (v: unknown) => typeof v === "string";
@@ -50,14 +50,44 @@ export function validateWorkspace(value: unknown): Workspace {
       })),
     };
   }
+  if ((value as Record<string, unknown>).version === 3) {
+    // Version 3 blocked future starts, so a later saved start can only be the removed
+    // hard-coded import seed; drop it so the CM POD creation date applies again.
+    const old = value as Record<string, unknown>;
+    const now = today();
+    value = {
+      ...old,
+      version: 4,
+      overrides: Object.fromEntries(
+        Object.entries(record(old.overrides) ? old.overrides : {}).map(
+          ([id, o]) => {
+            if (!record(o) || typeof o.start !== "string" || o.start <= now)
+              return [id, o];
+            const { start: _start, ...rest } = o;
+            return [id, rest];
+          },
+        ),
+      ),
+    };
+  }
   const w = value as Record<string, unknown>;
   const valid =
-    w.version === 3 &&
+    w.version === 4 &&
     strings(w.areaPaths) &&
     Array.isArray(w.manualIds) &&
     w.manualIds.every(Number.isSafeInteger) &&
     Array.isArray(w.baseItems) &&
     w.baseItems.every(item) &&
+    (w.nextFeatures === undefined ||
+      (Array.isArray(w.nextFeatures) && w.nextFeatures.every(item))) &&
+    (w.inProgress === undefined ||
+      (Array.isArray(w.inProgress) &&
+        w.inProgress.every(
+          (i) =>
+            item(i) &&
+            Array.isArray((i as Record<string, unknown>).children) &&
+            ((i as Record<string, unknown>).children as unknown[]).every(item),
+        ))) &&
     Array.isArray(w.taskTemplates) &&
     w.taskTemplates.every(
       (t) => record(t) && string(t.name) && strings(t.prefixes),
@@ -95,7 +125,8 @@ export function validateWorkspace(value: unknown): Workspace {
         date(o.start) &&
         date(o.expected) &&
         date(o.closed) &&
-        (o.members === undefined || strings(o.members)),
+        (o.members === undefined || strings(o.members)) &&
+        (o.tags === undefined || strings(o.tags)),
     ) &&
     record(w.levels) &&
     Object.values(w.levels).every(

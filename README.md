@@ -1,77 +1,101 @@
 # Pod Viewer
 
-A local Windows desktop workspace for one domain: Features become temporary pods, with a Base roster, timeline and skills matrix. Task creation is the only TFS write.
+A local Windows desktop workspace for one delivery domain. It reads a TFS Features board and its linked CM POD records, turns each board lane into a temporary **pod**, and keeps everyone else in **Base**. Managers use it to see who is where, plan future pods, track what Base is working on, record skills and create Tasks.
 
-## Run
+Planning is local. **Creating Tasks under a reviewed parent is the only write to TFS**; every other call is a read.
 
-The finished Windows installer in `release/` includes its runtime; Node.js is needed only to build or run from source.
+For a guided tour with screenshots, see the [user guide](docs/PodViewer-User-Guide.md).
 
-Install Node.js 22 or newer, then run `npm install` and `npm run dev`.
+![Overview](docs/images/overview.png)
 
-`npm run check` runs type checks, ESLint and unit tests; `npm run format` applies Prettier. `npm run build` builds the Electron app. `npm run dist` validates, builds and packages a per-user Windows installer under `release/` (requires Windows for packaging).
+## Install
 
-## Local mock data
+Run the installer from `release/` (for example `Pod Viewer 0.7.1 Setup.exe`). It installs per user and needs no administrator rights; it is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Upgrading keeps your data.
 
-To explore the UI without TFS, run `npm run dev:mock` (the Electron app) or `npm run dev:web` (the renderer in a browser at http://localhost:5180). Both serve the git-ignored `mock/` folder, which is seeded with fictional pods, people and work items on first start; `mock/README.md` explains each file. Edit `mock/workspace.json` and press Refresh to see changes. `mock/config.json` can slow calls down (`delayMs`) or make specific item reads or Refresh fail, to check loading and error states. Task drafts are only "created" in memory; put `[fail]` or `[uncertain]` in a title to see those results.
+Your machine must reach the TFS server (corporate network or VPN), and Windows must trust its HTTPS certificate.
 
-Mock mode keeps its own state in `mock/.profile` and never reads or writes `%APPDATA%\PodViewer` or contacts a server. `npm run mock:reset` discards local edits; `npm run mock:reset -- --all` deletes the folder so it is re-seeded. Packaged builds ignore mock mode.
+## Set up
 
-## Connect
+1. **Settings → TFS connection:** paste the team's Features board URL (it must include the project and team), choose Windows integrated authentication or a PAT with Work Items (Read; Read & Write to create Tasks), then **Save connection & refresh**.
+2. **Scope:** list the Area Paths to include, one per line (descendants are included). Choose the Base lane if it is not detected, and pick the CM Pod owners whose pods you manage. Renato Ribeiro is selected automatically when exactly one matching identity is found; no owner selected means everyone.
+3. **Team members:** add the whole domain roster and map each person's TFS account (DOMAIN\user or email) with **Search TFS**, **Find username** or **Resolve names**. Mapped accounts let the app match imported pod membership and Task owners.
+4. **Field mapping and task templates:** map the CM POD member and Planned Close Date fields if they are not detected, and adjust Task templates (default BUILD + VAL).
+5. **Skills:** build the skills catalog and rate people (see below).
 
-Open Settings, paste the Features board URL, choose Windows integrated authentication or a PAT with Work Items (Read), then Save connection & refresh. Your machine must reach the internal TFS server, usually through the corporate network/VPN. The OS must trust its HTTPS certificate.
+## How it works
 
-Named board swimlanes define pods; Base and the unnamed default lane are excluded. A lane must have one Feature. Features link to CM POD work items, which supply Assigned To, Pod Member fields, Created Date and Planned Close Date. Stories are fetched across iterations. If field discovery cannot identify your custom fields, use Settings to map them. Multiple CM POD links or multiple Features require correction in TFS; diagnostics explain these cases.
+**Pods.** Every named board swimlane except Base holds one Feature; that Feature links to one CM POD, which supplies the owner, members (Pod Member fields), created date and planned close date. Linked User Stories and Bugs are read across iterations. Multiple Features in a lane or multiple CM POD links are reported in Settings → Diagnostics.
 
-Select CM Pod owners in Settings. Renato Ribeiro is selected automatically when a unique matching identity is discovered. No selected owners means everyone. Filters never release members from their assignments. A missing CM POD cannot match a selected owner.
+**Phases.** A pod is:
 
-Add the complete domain roster manually in Settings. Map each person's TFS account (DOMAIN\user or email) to match imported pod membership. Unmatched people remain visible in pod details. Base contains only roster members with no open pod. Imported duplicate assignments are flagged; Move here resolves them.
+- **Past** once you close it.
+- **Future** when its start date is after today, or its Feature is New and its start date is not already past.
+- **Active** otherwise, including pods missing from the board.
 
-Click a pod to rename it locally, override members or dates, see stories, and navigate to TFS. Use TFS members/expected finish to clear overrides. Changing local members creates an override for the whole list. Close a pod to return its members to Base. Resolved/Closed Features prompt for confirmation; Not yet leaves the closure action available.
+The start date is the one you set on the pod page, otherwise the CM POD creation date. Future pods only **reserve** people: they stay in Base until the pod starts.
 
-The initial import starts current pods on 16 November 2026. Later discoveries use CM POD creation dates. Missing dates require entry before a pod appears on the timeline. Solid bars show elapsed time; dashed bars show expected duration. Show past pods reveals closed records. Dates use Europe/Lisbon.
+**One active pod or Base.** A person belongs to one active pod or to Base. Imported TFS membership is never rewritten. Someone imported into two active pods is an **assignment conflict**, shown in the Base panel with links to both pods; **Keep here** resolves it. Adding someone to an active pod moves them out of their other active pod. Owning a Task in a pod does not make a Base member part of it.
+
+**Warnings.** A pod that disappears from the board is hidden from the pod cards behind a warning bar that links to it. Its members stay assigned until you close it. Filters (owners, Area Paths, past/future) never release anyone from a pod.
+
+**Local overrides.** Pod names, dates, members, skill tags and closures are kept as local overrides beside the TFS snapshot. **Use TFS members** and **Use TFS expected finish** drop them again.
+
+## Pages
+
+**Overview.** Summary counts, pod cards (Feature, state, progress, members and skill tags) and the Base panel with conflicts and available people. **Show past pods** and **Show future pods** add closed and planned pods. Each card opens the pod page; its panel icon previews it.
+
+**Timeline.** One row per pod in days or weeks, opened at today: solid bars are elapsed time, dashed bars the expected remainder, dotted bars a future pod's plan. Click a name to open the pod or a bar to preview it.
+
+**Base.** People without an active pod (reserved people are marked), then tabs:
+
+| Tab                                      | Shows                                                                                                                                                       |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **In Progress** (default)                | Active work items under which people in Base own open Tasks; each expands to just those Tasks. Work belonging to an open pod is labelled with the pod name. |
+| **Features**, **User Stories**, **Bugs** | Work tagged `BaseReady`, plus items you pin with **Add work items by ID**.                                                                                  |
+| **Next Features**                        | Features tagged `PodReady`, ready to become the next pods.                                                                                                  |
+
+Tags match exactly and ignore case. Every tab is limited to the selected Area Paths; the tagged tabs leave out Resolved/Closed work and work already in an open pod. Items expand inline to their children; a Feature's title opens its workspace.
+
+**Pod page.** Rename the pod, set start and expected finish dates, add skill tags from the catalog, and manage membership: **Add members** (or **Reserve members** for a future pod), **Keep here**, **Return to Base**, and **Add to Team Members** for a CM POD member who is not on the roster. **Members** lists each person's assigned work; **Work Items** shows the hierarchy. **Close pod & return members to Base** records the closure; a pod that has not started can be called off with any date up to today. When TFS resolves the Feature, the app asks once whether to close the pod.
+
+**Creating Tasks.** The **+** on any parent opens a dialog for that parent: apply a template, review titles, assignees and estimates, then **Create tasks**. Area, iteration and tags are inherited from a fresh read of the parent. Each row reports created, failed or uncertain; check uncertain rows in TFS before retrying.
+
+**Skills.** The **Members** tab shows ratings as Learning (red), Working (yellow) and Experienced (green). **Manage skills** opens a grid with one row per skill (rated ones first) and a column per level: click a cell to set a level, click the checked cell to clear it. The **Skills** tab manages the catalog; removing a skill also removes its ratings and pod tags.
+
+**Settings.** Connection, scope, field mapping, task templates, appearance (follow Windows, Light or Dark), team members, import diagnostics and workspace tools (sample data, replace workspace).
+
+## What TFS sees
+
+Refresh reads the board, team area settings, work-item types and fields, and runs read-only WIQL queries for: Features in the selected Area Paths; work tagged `BaseReady`/`PodReady`; and open Tasks assigned to mapped Team Members (with their parents). Expanding an item reads its children. The only POSTs are those WIQL queries and the reviewed Task creation. Dates use the Europe/Lisbon calendar.
 
 ## Storage and security
 
-Data is stored in `%APPDATA%\PodViewer`: `workspace.json` contains source snapshots, local overrides, roster, skills and recorded membership changes; `connection.json` contains connection preferences and a DPAPI-encrypted PAT. Tokens never return to the renderer. Back up the folder while the app is closed. Encrypted credentials are tied to your Windows account and machine.
+Data lives in `%APPDATA%\PodViewer`: `workspace.json` holds the TFS snapshot, local overrides, roster, skills and membership history; `connection.json` holds connection preferences and a DPAPI-encrypted PAT that never returns to the renderer and only works for your Windows account on that machine. Back up the folder while the app is closed. The last successful snapshot stays available offline. Use a separate workspace for a different domain.
 
-The last successful snapshot remains available offline. Disappearing pods are flagged, not deleted. Changing the board URL should be done only for the same domain; use a separate backed-up workspace for another domain.
+Older workspaces migrate automatically (currently to version 4). Shared editing, automatic staffing recommendations (pod skill tags prepare for them) and historical TFS reconstruction are not included.
 
-Future assignments, shared editing, automatic recommendations and historical TFS reconstruction are outside this version. Live server compatibility requires checking your actual CM POD links and custom fields after connecting.
+## Development
 
-The real Electron integration check is `npm run test:e2e`; on a headless Linux host use `npm run build` followed by `xvfb-run -a node scripts/smoke.cjs`. It uses a disposable data folder and a fake TFS server, never your production workspace. The default owner selection stays pending until Renato's identity resolves or you explicitly choose owners/clear the filter.
+Requires Node.js 22 or newer: `npm install`, then `npm run dev`.
 
-## Version 0.2
+| Command                                | Does                                                                                                                                                                                                                                                                        |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev:mock` / `npm run dev:web` | Electron, or the renderer in a browser at http://localhost:5180, against the git-ignored `mock/` folder of fictional data (seeded on first start; see `mock/README.md`). Mock mode never contacts a server or touches `%APPDATA%\PodViewer`, and packaged builds ignore it. |
+| `npm run mock:reset`                   | Discards mock edits (`-- --all` deletes the folder so it is re-seeded).                                                                                                                                                                                                     |
+| `npm run check`                        | Type checks, ESLint and unit tests (Vitest).                                                                                                                                                                                                                                |
+| `npm run build`                        | Builds the Electron app into `out/`.                                                                                                                                                                                                                                        |
+| `npm run test:e2e`                     | Builds, then `scripts/smoke.cjs` drives the real app against a fake TFS server with a disposable profile and asserts that only reviewed writes occur. On headless Linux use `xvfb-run -a node scripts/smoke.cjs`.                                                           |
+| `npm run dist`                         | Check, end-to-end test and package the Windows installer into `release/`.                                                                                                                                                                                                   |
+| `npm run format`                       | Prettier.                                                                                                                                                                                                                                                                   |
 
-Use the top navigation to open Base and Skills. Click an Overview pod card to open its page. Use its side-panel icon to preview the pod. Timeline supports single-click preview and double-click page navigation. Full screen fills the app; Escape restores navigation. Content scrolls below the fixed top bar.
+Code layout: `src/shared/model.ts` holds the domain rules, `src/shared/api.ts` the typed IPC contract, `src/main/` the TFS reader, handlers, persistence and mock backend, and `src/renderer/src/` the React UI (`pages/`, `hooks/`, `app/`, `ui/`, `styles/`). See `AGENTS.md` for conventions.
 
-Settings defines Area Paths (including descendants), seeded from the board team on first connection after upgrade. Every displayed work item must match these paths. Base shows unfinished Features without an active pod and supports manual IDs under the same rules. Existing assignments are retained when filters hide a pod.
+## Release history
 
-Use Search name or Find username to resolve people, or Resolve names for unmapped roster entries. Identity lookup requires Identity Read permissions. Ambiguous names require selection; manual account entry remains available.
-
-Open work-item details to load children or Create tasks. Templates are prefix groups managed in Settings, defaulting to BUILD + VAL. Review task titles, assignees and estimates before submission. Area, iteration and tags inherit from the freshly read parent. Tasks require Work Items Read & Write permissions. Successful rows are removed from retry; uncertain results require checking TFS before recreating a task.
-
-Version 1 workspace data migrates to version 2, preserving roster IDs, skills, local overrides and credentials.
-
-## Version 0.3
-
-Pod headers show their single Feature. Bugs and User Stories expand inline to Task rows; linked IDs open TFS. Use the + icon on a work-item header to open the task-creation dialog. Base Features open Feature workspaces, while manually selected Bugs/User Stories expand directly. Routine controls use icons with keyboard-accessible tooltips. Status icons reveal explanations on hover/focus and persistent details on click. Main-tab headings are no longer repeated above the content. Workspace version 3 migrates existing stories into the generic work-item collection without changing IDs, local overrides, skills or history.
-
-## Version 0.4
-
-A Pod page opens on **Members**. Each card lists work assigned to that member, including Tasks assigned separately from their parent. **Work Items** shows the hierarchy and includes unassigned work. Type badges identify Epics (orange), Features (purple), Bugs (red), User Stories (blue), Tasks (yellow), and Pods (green). Task rows link to TFS without expanding.
-
-Use the collapsed membership panel to review the roster and its **Add members** button to add or transfer people. Settings → **Team Members** has an **Add member** dialog with TFS identity search and manual entry.
-
-In **Skills**, the **Members** tab shows each person's ratings and opens their skills editor. Use the **Skills** tab to manage the catalog. All skills use Learning (red), Working (yellow), and Experienced (green). Existing Expert ratings appear as Experienced.
-
-Change dialogs use **Save** and **Cancel**. Task creation shows a result for each draft and offers **Close** once no drafts remain. Check uncertain results in TFS before attempting them again.
-
-## Version 0.5
-
-The app uses the blue of the company app catalog and follows the Windows light or dark theme; Settings → Appearance can fix it to Light or Dark instead (remembered on this PC). The header shows when pods were last refreshed, and the footer shows whether the app is connected, offline (showing the last snapshot) or in mock mode. Errors appear in a banner below the header until dismissed; confirmations such as "Pods refreshed" appear briefly in the corner.
-
-Pod and Feature pages show a breadcrumb back to the page they belong to; the full-screen button sits at the right of each page's toolbar. Overview cards are titled by pod name, with the Feature, its state and a progress bar below. Timeline opens scrolled to today: click a pod name to open its page, or a bar to preview it. The Base heading in the sidebar opens the Base panel at once; previews and the Base panel close with Escape.
-
-Settings is ordered as setup happens: TFS connection, Scope (Area Paths, Base lane, CM Pod owners), field mapping and task templates, beside Appearance, Team members, import diagnostics and Workspace. **Load sample data** moved to Settings → Workspace.
-
-Consequential confirmations name their action: **Close pod**, **Remove**, **Replace workspace**, **Add members** and **Create tasks** (then **Retry failed** for rejected drafts). Plain edits still use **Save** and **Cancel**.
+- **0.7.1** — Base **In Progress** tab (default): Active work items with open Tasks owned by Base members, labelled when they belong to a pod. Refresh adds a read-only query for Team Members' open Tasks.
+- **0.7.0** — Full-window layout with a fixed footer. Base tabs for `BaseReady` Features, User Stories and Bugs and `PodReady` Next Features, with inline expansion. Future pods and reservations, **Show future pods**, planned timeline bars. One active pod or Base, with conflicts resolved by Keep here. Pods with warnings hidden until closed. **Add to Team Members** from a pod, pod skill tags, skills grid. Removed the hard-coded 16 November 2026 first-import start (workspace version 4).
+- **0.6** — Company catalog blue and a theme choice (follow Windows, Light, Dark). 0.6.1: Refresh skips deleted or inaccessible work items instead of failing.
+- **0.5** — Restructured app, mock data mode, refreshed header/footer status, breadcrumbs, named confirmations.
+- **0.4** — Pod page opens on Members with per-person work; Add members dialog; Learning/Working/Experienced skill levels.
+- **0.3** — Pods show their single Feature; Bugs and User Stories expand to Tasks; + opens task creation; icon controls with tooltips (workspace version 3).
+- **0.2** — Top navigation, Area Paths, Base with manual IDs, identity lookup, task templates and creation (workspace version 2).

@@ -40,13 +40,20 @@ export interface Override {
   members?: string[];
   closed?: string;
   dismissed?: boolean;
+  /** Local skill tags from the skills catalog; never written to TFS. */
+  tags?: string[];
 }
 export interface Workspace {
-  version: 3;
+  version: 4;
   areasInitialized?: boolean;
   areaPaths: string[];
   manualIds: number[];
+  /** BaseReady Features, User Stories and Bugs, plus items pinned by ID. */
   baseItems: Item[];
+  /** PodReady Features: candidates for the next pods. */
+  nextFeatures?: Item[];
+  /** Active work items with their open child Tasks owned by roster members (read on refresh). */
+  inProgress?: Item[];
   taskTemplates: { name: string; prefixes: string[] }[];
   boardUrl: string;
   baseLane: string;
@@ -65,7 +72,7 @@ export interface Workspace {
   lanes: { id: string; name: string }[];
 }
 export const emptyWorkspace = (): Workspace => ({
-  version: 3,
+  version: 4,
   areaPaths: [],
   manualIds: [],
   baseItems: [],
@@ -127,11 +134,52 @@ export function members(w: Workspace, p: Pod): Person[] {
         )
         .filter((x): x is Person => !!x);
 }
-export function assignments(w: Workspace, m: Person): Pod[] {
+/** The local start date, otherwise the CM POD creation date. */
+export const podStart = (w: Workspace, p: Pod): string | undefined =>
+  w.overrides[p.id]?.start || p.created;
+
+export type PodPhase = "past" | "active" | "future";
+
+/**
+ * Past: closed locally. Future: starts after today, or its Feature is New and its
+ * start is not already past. Everything else is active, including pods missing from the board.
+ */
+export function podPhase(w: Workspace, p: Pod, now = today()): PodPhase {
+  if (w.overrides[p.id]?.closed) return "past";
+  const start = podStart(w, p);
+  if (start && start > now) return "future";
+  if (/^new$/i.test(p.feature.state) && !(start && start < now))
+    return "future";
+  return "active";
+}
+
+/** Active pods the person belongs to. More than one is a conflict. */
+export function assignments(w: Workspace, m: Person, now = today()): Pod[] {
   return w.pods.filter(
-    (p) => !w.overrides[p.id]?.closed && members(w, p).some((x) => same(x, m)),
+    (p) =>
+      podPhase(w, p, now) === "active" && members(w, p).some((x) => same(x, m)),
   );
 }
+
+/** Future pods holding the person; a reservation never takes them out of Base. */
+export function reservations(w: Workspace, m: Person, now = today()): Pod[] {
+  return w.pods.filter(
+    (p) =>
+      podPhase(w, p, now) === "future" && members(w, p).some((x) => same(x, m)),
+  );
+}
+
+/** Roster members in more than one active pod. */
+export const conflicts = (w: Workspace, now = today()) =>
+  w.roster
+    .map((member) => ({ member, pods: assignments(w, member, now) }))
+    .filter(({ pods }) => pods.length > 1);
+
+/** Problems that hide an open pod from the dashboards until it is resolved or closed. */
+export function podWarnings(_w: Workspace, p: Pod): string[] {
+  return p.missing ? ["Missing from the current board"] : [];
+}
+
 /** True when the area path equals or descends from any selected path (case-insensitive). */
 export function inAreas(paths: string[], areaPath?: string): boolean {
   const area = areaPath?.toLowerCase();
@@ -143,29 +191,78 @@ export function inAreas(paths: string[], areaPath?: string): boolean {
     )
   );
 }
-export function visible(w: Workspace, past: boolean): Pod[] {
+
+/** Pods within the Area Path and owner filters, whatever their phase. */
+function scoped(w: Workspace): Pod[] {
   if (!w.ownerInitialized) return [];
   return w.pods.filter(
     (p) =>
       (!w.areasInitialized || inAreas(w.areaPaths, p.feature.areaPath)) &&
-      (past || !w.overrides[p.id]?.closed) &&
       (!w.owners.length || (!!p.owner && w.owners.includes(p.owner.id))),
   );
+}
+
+export interface VisibleOptions {
+  past?: boolean;
+  future?: boolean;
+}
+
+/**
+ * Dashboard pods: active ones, plus past or future ones on request. Open pods with
+ * warnings are hidden (see `hiddenWithWarnings`). Filters never change assignments.
+ */
+export function visible(
+  w: Workspace,
+  { past = false, future = false }: VisibleOptions = {},
+  now = today(),
+): Pod[] {
+  return scoped(w).filter((p) => {
+    const phase = podPhase(w, p, now);
+    if (phase === "past") return past;
+    if (podWarnings(w, p).length) return false;
+    return phase === "active" || future;
+  });
+}
+
+/** Open pods hidden from the dashboards because of warnings; they keep their members. */
+export const hiddenWithWarnings = (w: Workspace, now = today()): Pod[] =>
+  scoped(w).filter(
+    (p) => podPhase(w, p, now) !== "past" && podWarnings(w, p).length > 0,
+  );
+
+/** The pod's local skill tags that still exist in the skills catalog. */
+export const podTags = (w: Workspace, p: Pod): string[] =>
+  (w.overrides[p.id]?.tags ?? []).filter((tag) => w.skills.includes(tag));
+
+/** Removes a skill from the catalog, every member rating and every pod's tags. */
+export function removeSkill(w: Workspace, skill: string): Workspace {
+  return {
+    ...w,
+    skills: w.skills.filter((entry) => entry !== skill),
+    levels: Object.fromEntries(
+      Object.entries(w.levels).map(([personId, ratings]) => [
+        personId,
+        Object.fromEntries(
+          Object.entries(ratings).filter(([entry]) => entry !== skill),
+        ),
+      ]),
+    ),
+    overrides: Object.fromEntries(
+      Object.entries(w.overrides).map(([id, o]) => [
+        id,
+        o.tags ? { ...o, tags: o.tags.filter((tag) => tag !== skill) } : o,
+      ]),
+    ),
+  };
 }
 export function reconcile(w: Workspace, fresh: Pod[]): Workspace {
   fresh = fresh.map((p) => {
     const old = w.pods.find((x) => x.id === p.id);
     return !p.cm && old?.cm ? { ...p, members: old.members } : p;
   });
-  const initial = !w.refreshed;
   const overrides = { ...w.overrides };
   const history = [...w.history];
   for (const p of fresh) {
-    if (!w.pods.some((old) => old.id === p.id))
-      overrides[p.id] = {
-        ...overrides[p.id],
-        ...(initial ? { start: "2026-11-16" } : {}),
-      };
     const old = w.pods.find((x) => x.id === p.id);
     if (
       old &&
@@ -236,25 +333,28 @@ export function edit(
         : w.history,
   };
 }
+/**
+ * Adds the person to the pod. Joining an active pod removes them from every other active
+ * pod; joining a future pod only reserves them and leaves their current pod untouched.
+ */
 export function move(w: Workspace, personId: string, podId: string): Workspace {
   let next = w;
   const person = w.roster.find((m) => m.id === personId);
-  if (!person) return w;
-  for (const p of assignments(w, person))
-    if (p.id !== podId)
-      next = edit(next, p.id, {
-        members: members(next, p)
-          .filter((m) => !same(m, person))
-          .map((m) => w.roster.find((r) => same(r, m))?.id || m.id)
-          .filter((id): id is string => !!id),
-      });
+  const target = w.pods.find((p) => p.id === podId);
+  if (!person || !target) return w;
+  if (podPhase(w, target) !== "future")
+    for (const p of assignments(w, person))
+      if (p.id !== podId)
+        next = edit(next, p.id, {
+          members: members(next, p)
+            .filter((m) => !same(m, person))
+            .map((m) => w.roster.find((r) => same(r, m))?.id || m.id)
+            .filter((id): id is string => !!id),
+        });
   return edit(next, podId, {
     members: [
       ...new Set([
-        ...members(
-          next,
-          next.pods.find((p) => p.id === podId)!,
-        )
+        ...members(next, target)
           .map((m) => w.roster.find((r) => same(r, m))?.id || m.id)
           .filter((id): id is string => !!id),
         personId,
@@ -262,6 +362,9 @@ export function move(w: Workspace, personId: string, podId: string): Workspace {
     ],
   });
 }
+const addDays = (date: string, days: number) =>
+  new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+/** Timeline span: earliest start to two weeks ahead, extended past the latest future pod. */
 export function range(
   w: Workspace,
   pods: Pod[],
@@ -269,19 +372,23 @@ export function range(
 ): { start: string; end: string; days: number } {
   const start =
     pods
-      .map((p) => w.overrides[p.id]?.start || p.created)
+      .map((p) => podStart(w, p))
       .filter((x): x is string => !!x)
       .sort()[0] || now;
-  const end = new Date(Date.parse(now) + 14 * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const planned = pods
+    .filter((p) => podPhase(w, p, now) === "future")
+    .map((p) => w.overrides[p.id]?.expected || p.expected || podStart(w, p))
+    .filter((x): x is string => !!x && x > now)
+    .sort()
+    .pop();
+  const twoWeeks = addDays(now, 14);
+  const end =
+    planned && addDays(planned, 7) > twoWeeks ? addDays(planned, 7) : twoWeeks;
+  const first = start < now ? start : now;
   return {
-    start: start < now ? start : now,
+    start: first,
     end,
-    days:
-      Math.round(
-        (Date.parse(end) - Date.parse(start < now ? start : now)) / 86400000,
-      ) + 1,
+    days: Math.round((Date.parse(end) - Date.parse(first)) / 86400000) + 1,
   };
 }
 
@@ -306,7 +413,7 @@ export const isFeatureFinished = (p: Pod) =>
 
 /** The first visible pod whose Feature finished and whose closure was neither recorded nor dismissed. */
 export function pendingClosure(w: Workspace): Pod | undefined {
-  return visible(w, false).find(
+  return visible(w, { future: true }).find(
     (p) =>
       isFeatureFinished(p) &&
       !w.overrides[p.id]?.closed &&
@@ -314,9 +421,46 @@ export function pendingClosure(w: Workspace): Pod | undefined {
   );
 }
 
-/** Roster members without an open pod. */
-export const available = (w: Workspace): Person[] =>
-  w.roster.filter((m) => !assignments(w, m).length);
+/** Roster members without an active pod; people only reserved for future pods stay in Base. */
+export const available = (w: Workspace, now = today()): Person[] =>
+  w.roster.filter((m) => !assignments(w, m, now).length);
+
+/** The open pod (not closed) whose Feature, Feature children or work items include the item. */
+export function coveringPod(w: Workspace, i: Item): Pod | undefined {
+  return w.pods.find(
+    (p) =>
+      !w.overrides[p.id]?.closed &&
+      (p.feature.id === i.id ||
+        p.feature.id === i.parentId ||
+        p.workItems.some((s) => s.id === i.id || s.id === i.parentId)),
+  );
+}
+
+export interface BaseWork {
+  item: Item;
+  /** Open Tasks under the item owned by people currently in Base. */
+  tasks: Item[];
+  /** Set when the item belongs to an open pod: the Base member is giving support. */
+  pod?: Pod;
+}
+
+/**
+ * Active work items that people in Base are working on, judged by Task ownership.
+ * Recomputed from the latest refresh whenever membership changes.
+ */
+export function baseInProgress(w: Workspace, now = today()): BaseWork[] {
+  const base = available(w, now);
+  return (w.inProgress ?? []).flatMap((item) => {
+    if (!/^active$/i.test(item.state) || !inAreas(w.areaPaths, item.areaPath))
+      return [];
+    const tasks = (item.children ?? []).filter((task) => {
+      if (/^(closed|done|removed|resolved)$/i.test(task.state)) return false;
+      const owner = assignedMember(task, w.roster);
+      return !!owner && base.some((m) => m.id === owner.id);
+    });
+    return tasks.length ? [{ item, tasks, pod: coveringPod(w, item) }] : [];
+  });
+}
 
 export function assignedMember(
   item: Item,

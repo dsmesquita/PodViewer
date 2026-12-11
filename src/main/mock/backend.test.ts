@@ -2,7 +2,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { edit, emptyWorkspace, visible } from "../../shared/model";
+import {
+  baseInProgress,
+  edit,
+  emptyWorkspace,
+  visible,
+} from "../../shared/model";
 import { createMockBackend, openMock, seedMock } from "./backend";
 
 describe("mock backend", () => {
@@ -22,8 +27,34 @@ describe("mock backend", () => {
     expect(await readFile(join(dir, "people.json"), "utf8")).toBe("[]");
     const { initialWorkspace } = await openMock(dir);
     const w = await initialWorkspace();
-    expect(visible(w, false).length).toBeGreaterThan(2);
+    expect(visible(w).length).toBeGreaterThan(2);
     expect(w.boardUrl).toContain(".invalid");
+  });
+
+  it("refresh returns Base and Next Features from the snapshot", async () => {
+    const { backend, initialWorkspace } = await openMock(dir);
+    const next = await backend.refresh(await initialWorkspace());
+    expect(next.nextFeatures?.map((i) => i.tags)).toEqual([
+      "PodReady",
+      "PodReady",
+    ]);
+    expect(next.baseItems.map((i) => i.type)).toEqual(
+      expect.arrayContaining(["Feature", "User Story", "Bug"]),
+    );
+    expect(visible(next, { future: true }).length).toBeGreaterThan(
+      visible(next).length,
+    );
+    // Base members' Tasks only, with support on a pod's story labelled.
+    const work = baseInProgress(next);
+    expect(work.map((entry) => entry.item.id)).toEqual(
+      expect.arrayContaining([42002, 42081, 42060, 42050]),
+    );
+    expect(work.find((entry) => entry.item.id === 42002)?.pod?.lane).toBe(
+      "Pod Atlas",
+    );
+    expect(
+      work.flatMap((entry) => entry.tasks.map((t) => t.assigneeName)),
+    ).not.toContain("Sofia Silva");
   });
 
   it("refresh keeps local overrides and roster edits", async () => {
@@ -41,7 +72,7 @@ describe("mock backend", () => {
   it("reads children, simulates failures and creates tasks in memory", async () => {
     const backend = createMockBackend(dir);
     const w = emptyWorkspace();
-    expect((await backend.item(w, 42002)).children?.length).toBe(2);
+    expect((await backend.item(w, 42002)).children?.length).toBe(3);
     await expect(backend.item(w, 42032)).rejects.toThrow(/mock failure/);
     await expect(backend.item(w, 1)).rejects.toThrow(/404/);
     const results = await backend.createTasks(w, 42002, [

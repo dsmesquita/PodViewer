@@ -6,7 +6,7 @@ import { ActionButton, IconButton, StatusIcon } from "@/ui/controls";
 import Modal from "@/ui/Modal";
 import { useNotify } from "@/ui/Notifications";
 import { PersonAvatar } from "@/ui/PersonAvatar";
-import RosterEditorDialog from "./RosterEditorDialog";
+import RosterEditorDialog from "@/ui/RosterEditorDialog";
 
 const normalize = (s: string) =>
   s

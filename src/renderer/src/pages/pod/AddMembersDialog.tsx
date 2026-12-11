@@ -5,13 +5,18 @@ import {
   members,
   move,
   podName,
+  podPhase,
+  reservations,
   same,
   type Pod,
   type Workspace,
 } from "@shared/model";
 import Modal from "@/ui/Modal";
 
-/** Adds roster members to a pod; anyone in another pod moves out of it. */
+/**
+ * Adds roster members to a pod without duplicating anyone. Joining an active pod moves
+ * people out of their other active pod; a future pod only reserves them.
+ */
 export default function AddMembersDialog({
   workspace,
   pod,
@@ -26,6 +31,9 @@ export default function AddMembersDialog({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const current = members(workspace, pod);
+  const future = podPhase(workspace, pod) === "future";
+  const names = (pods: Pod[]) =>
+    pods.map((other) => podName(workspace, other)).join(", ");
   const candidates = workspace.roster.filter(
     (person) => !current.some((member) => same(person, member)),
   );
@@ -39,10 +47,10 @@ export default function AddMembersDialog({
   );
   return (
     <Modal
-      title="Add members to pod"
+      title={future ? "Reserve members for pod" : "Add members to pod"}
       onClose={onClose}
       disabled={!selectedPeople.length}
-      confirmLabel="Add members"
+      confirmLabel={future ? "Reserve members" : "Add members"}
       onSave={() =>
         onSave(
           selectedPeople.reduce(
@@ -57,7 +65,12 @@ export default function AddMembersDialog({
       </Field>
       <div className="member-choices">
         {matches.map((person) => {
-          const otherPods = assignments(workspace, person);
+          const otherPods = assignments(workspace, person).filter(
+            (other) => other.id !== pod.id,
+          );
+          const reserved = reservations(workspace, person).filter(
+            (other) => other.id !== pod.id,
+          );
           return (
             <Checkbox
               key={person.id}
@@ -73,13 +86,19 @@ export default function AddMembersDialog({
                 <span className="member-choice">
                   {person.name}
                   {person.account && <small>{person.account}</small>}
-                  {!!otherPods.length && (
-                    <small className="warning-text">
-                      Moves from{" "}
-                      {otherPods
-                        .map((other) => podName(workspace, other))
-                        .join(", ")}
-                    </small>
+                  {!!otherPods.length &&
+                    (future ? (
+                      <small>
+                        Active in {names(otherPods)} · stays there until this
+                        pod starts
+                      </small>
+                    ) : (
+                      <small className="warning-text">
+                        Moves from {names(otherPods)}
+                      </small>
+                    ))}
+                  {!!reserved.length && (
+                    <small>Reserved for {names(reserved)}</small>
                   )}
                 </span>
               }

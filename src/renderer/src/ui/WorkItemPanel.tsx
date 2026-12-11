@@ -29,9 +29,11 @@ type PanelProps = {
   onFeature?: (item: Item) => void;
   podChildren?: Record<number, Item[]>;
   ancestors?: number[];
+  /** Plain, non-interactive context shown after the title, such as a pod name. */
+  label?: string;
 };
 
-/** Features open their workspace; other parents expand inline to their Tasks. */
+/** Features open their workspace and expand to their work items; other parents expand to their Tasks. */
 export default function WorkItemPanel(props: PanelProps) {
   if (isTask(props.item.type)) return <WorkItemRow item={props.item} />;
   return props.podChildren ? (
@@ -55,6 +57,7 @@ function ParentPanel({
   onFeature,
   podChildren,
   ancestors = [],
+  label,
   items,
   busy,
   error,
@@ -73,31 +76,37 @@ function ParentPanel({
   };
   const path = [...ancestors, item.id];
   const visibleChildren = items?.filter((child) => !path.includes(child.id));
+  const noun = feature ? "work items" : "Tasks";
   return (
     <article className="work-item-panel">
       <div className="work-item-header">
-        {!feature && (
-          <IconButton
-            label={expanded ? "Collapse Tasks" : "Expand Tasks"}
-            icon={expanded ? "down" : "right"}
-            onClick={toggle}
-            expanded={expanded}
-          />
-        )}
+        <IconButton
+          label={`${expanded ? "Collapse" : "Expand"} ${noun}${feature ? ` of #${item.id}` : ""}`}
+          icon={expanded ? "down" : "right"}
+          onClick={toggle}
+          expanded={expanded}
+        />
         <WorkItemType type={item.type} />
         <ExternalLink item={item} />
-        {feature && !onFeature ? (
-          <span className="work-item-title">{item.title}</span>
+        {feature && onFeature ? (
+          <button
+            type="button"
+            className="work-item-title"
+            onClick={() => onFeature(item)}
+          >
+            {item.title}
+          </button>
         ) : (
           <button
             type="button"
             className="work-item-title"
-            aria-expanded={feature ? undefined : expanded}
-            onClick={feature ? () => onFeature?.(item) : toggle}
+            aria-expanded={expanded}
+            onClick={toggle}
           >
             {item.title}
           </button>
         )}
+        {label && <span className="panel-label">{label}</span>}
         <span className="assignee">{assigneeOf(item)}</span>
         <StateBadge state={item.state} />
         <IconButton
@@ -108,13 +117,13 @@ function ParentPanel({
       </div>
       {expanded && (
         <div className="work-item-children">
-          {busy && <Loading label="Loading Tasks…" />}
+          {busy && <Loading label={`Loading ${noun}…`} />}
           {error && (
             <div className="action-group">
               <StatusIcon kind="error" message={error} />
               {load && (
                 <IconButton
-                  label="Retry loading Tasks"
+                  label={`Retry loading ${noun}`}
                   icon="refresh"
                   onClick={load}
                 />
@@ -131,7 +140,9 @@ function ParentPanel({
             />
           ))}
           {visibleChildren?.length === 0 && !busy && !error && (
-            <span className="empty-tasks">No Tasks</span>
+            <span className="empty-tasks">
+              {feature ? "No work items" : "No Tasks"}
+            </span>
           )}
         </div>
       )}

@@ -12,6 +12,16 @@ type Raw = {
   fields: Record<string, unknown>;
   relations?: { rel: string; url: string }[];
 };
+/** Tag on Features, User Stories and Bugs ready to be worked from Base. */
+export const baseReadyTag = "BaseReady";
+/** Tag on Features ready to become the next pods. */
+export const podReadyTag = "PodReady";
+const baseTypes = ["Feature", "User Story", "Bug"];
+/** Exact, case-insensitive match against TFS's "a; b" tag list. */
+export const hasTag = (tags: unknown, tag: string) =>
+  String(tags || "")
+    .split(";")
+    .some((entry) => entry.trim().toLowerCase() === tag.toLowerCase());
 export function person(raw: unknown): Person | undefined {
   if (!raw) return;
   if (typeof raw === "string") {
@@ -104,7 +114,7 @@ export async function fetchBoard(
   const selectedAreas = w.areaPaths.length
     ? w.areaPaths
     : !w.areasInitialized
-      ? areas.values.map((a: any) => a.value)
+      ? (areas.values || []).map((a: any) => a.value)
       : [];
   if (!selectedAreas.length)
     throw Error("Select at least one Area Path in Settings.");
@@ -134,7 +144,12 @@ export async function fetchBoard(
       const r = await request(
         `${t.projectBase}/_apis/wit/workitems?ids=${unique.slice(i, i + 100).join(",")}&$expand=relations&errorPolicy=Omit`,
       );
-      out.push(...r.value);
+      // errorPolicy=Omit returns null for deleted or inaccessible items.
+      out.push(
+        ...((r.value || []) as (Raw | null)[]).filter(
+          (x): x is Raw => !!x && !!x.fields,
+        ),
+      );
     }
     return out;
   }
@@ -151,9 +166,19 @@ export async function fetchBoard(
       .filter(Number.isFinite),
   );
   const linked = (await batch(linkedIds)).filter(inScope);
+  // One read-only query for tagged planning work: BaseReady Features, User Stories and
+  // Bugs, and PodReady Features. WIQL CONTAINS is broader, so tags are matched exactly below.
+  const taggedQuery = await request(`${t.projectBase}/_apis/wit/wiql`, {
+    query: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${escape(t.project)}' AND (([System.WorkItemType] IN ('Feature', 'User Story', 'Bug') AND [System.Tags] CONTAINS '${baseReadyTag}') OR ([System.WorkItemType] = 'Feature' AND [System.Tags] CONTAINS '${podReadyTag}')) AND [System.State] NOT IN ('Resolved', 'Closed', 'Removed', 'Done') AND (${scope})`,
+  });
+  const tagged = (
+    await batch(
+      ((taggedQuery.workItems || []) as { id: number }[]).map((i) => i.id),
+    )
+  ).filter(inScope);
   const types = await request(`${t.projectBase}/_apis/wit/workitemtypes`);
   const cmType = types.value.find(
-    (x: any) => x.name.toUpperCase() === "CM POD",
+    (x: any) => String(x?.name || "").toUpperCase() === "CM POD",
   );
   const metadata = cmType
     ? await request(
@@ -179,10 +204,14 @@ export async function fetchBoard(
     diagnostics.push("Map the ambiguous Planned Close Date field in Settings.");
   if (!memberFields.length)
     diagnostics.push("Map CM POD member fields in Settings.");
-  const rows = board.rows.filter((r: any) => r.name) as {
-    id: string;
-    name: string;
-  }[];
+  const rowRef = board.fields?.rowField?.referenceName as string | undefined;
+  const columnRef = board.fields?.columnField?.referenceName as
+    string | undefined;
+  if (!rowRef)
+    throw Error("The Features board has no swimlane (row) field configured.");
+  const rows = ((board.rows || []) as { id: string; name: string }[]).filter(
+    (r) => r && r.name,
+  );
   const baseLane =
     w.baseLane || rows.find((r) => /^base( lane)?$/i.test(r.name))?.id || "";
   const item = (r: Raw): Item => {
@@ -201,9 +230,7 @@ export async function fetchBoard(
   const pods: Pod[] = [];
   for (const lane of rows.filter((r) => r.id !== baseLane)) {
     const found = features.filter(
-      (f) =>
-        f.fields[board.fields.rowField.referenceName] === lane.name ||
-        f.fields[board.fields.rowField.referenceName] === lane.id,
+      (f) => f.fields[rowRef] === lane.name || f.fields[rowRef] === lane.id,
     );
     if (found.length > 1) {
       diagnostics.push(
@@ -241,7 +268,7 @@ export async function fetchBoard(
       lane: lane.name,
       feature: {
         ...item(f),
-        column: String(f.fields[board.fields.columnField.referenceName] || ""),
+        column: String((columnRef && f.fields[columnRef]) || ""),
       },
       cm: cm && item(cm),
       owner: cm && person(cm.fields["System.AssignedTo"]),
@@ -268,17 +295,75 @@ export async function fetchBoard(
         .map(item),
     });
   }
+  const finished = (r: Raw) =>
+    /^(resolved|closed|removed|done)$/i.test(String(r.fields["System.State"]));
+  const inPod = (r: Raw) =>
+    pods.some((p) => p.feature.id === r.id) ||
+    w.pods.some((p) => p.feature.id === r.id && !w.overrides[p.id]?.closed);
+  const typeOf = (r: Raw) => String(r.fields["System.WorkItemType"] || "");
+  // Read-only: open Tasks owned by Team Members, grouped under their Active parents.
+  // Who is currently in Base is decided when the tab is shown, not here.
+  const parentOf = (r: Raw) =>
+    Number(
+      (r.relations || [])
+        .find((x) => x.rel === "System.LinkTypes.Hierarchy-Reverse")
+        ?.url.split("/")
+        .pop(),
+    ) || undefined;
+  const accounts = [
+    ...new Set(
+      w.roster.map((m) => m.account?.trim()).filter((a): a is string => !!a),
+    ),
+  ];
+  const taskIds: number[] = [];
+  for (let i = 0; i < accounts.length; i += 50) {
+    const owners = accounts
+      .slice(i, i + 50)
+      .map((a) => `'${escape(a)}'`)
+      .join(", ");
+    const found = await request(`${t.projectBase}/_apis/wit/wiql`, {
+      query: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${escape(t.project)}' AND [System.WorkItemType] = 'Task' AND [System.State] NOT IN ('Closed', 'Done', 'Removed', 'Resolved') AND [System.AssignedTo] IN (${owners}) AND (${scope})`,
+    });
+    taskIds.push(
+      ...((found.workItems || []) as { id: number }[]).map((x) => x.id),
+    );
+  }
+  const openTasks = (await batch(taskIds)).filter(
+    (r) => inScope(r) && typeOf(r) === "Task" && !finished(r) && !!parentOf(r),
+  );
+  const activeParents = (
+    await batch(openTasks.map((r) => parentOf(r)!))
+  ).filter(
+    (r) =>
+      inScope(r) && /^active$/i.test(String(r.fields["System.State"] || "")),
+  );
+  const inProgress: Item[] = activeParents.map((p) => ({
+    ...item(p),
+    parentId: parentOf(p),
+    children: openTasks
+      .filter((r) => parentOf(r) === p.id)
+      .map((r) => ({ ...item(r), parentId: p.id })),
+  }));
   return {
     pods,
+    inProgress,
     areaPaths: selectedAreas,
-    baseItems: features
+    baseItems: tagged
       .filter(
-        (f) =>
-          !pods.some((p) => p.feature.id === f.id) &&
-          !w.pods.some(
-            (p) => p.feature.id === f.id && !w.overrides[p.id]?.closed,
-          ) &&
-          !/^(resolved|closed)$/i.test(String(f.fields["System.State"])),
+        (r) =>
+          baseTypes.includes(typeOf(r)) &&
+          hasTag(r.fields["System.Tags"], baseReadyTag) &&
+          !finished(r) &&
+          !inPod(r),
+      )
+      .map(item),
+    nextFeatures: tagged
+      .filter(
+        (r) =>
+          typeOf(r) === "Feature" &&
+          hasTag(r.fields["System.Tags"], podReadyTag) &&
+          !finished(r) &&
+          !inPod(r),
       )
       .map(item),
     diagnostics,

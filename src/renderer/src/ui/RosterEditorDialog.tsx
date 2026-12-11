@@ -5,24 +5,30 @@ import { call } from "@/hooks/api";
 import { ActionButton, Loading } from "@/ui/controls";
 import Modal from "@/ui/Modal";
 
-/** Adds a roster member, or maps an existing one to a TFS identity. */
+/** Adds a roster member (optionally pre-filled from `initial`), or maps an existing one to a TFS identity. */
 export default function RosterEditorDialog({
   roster,
   member,
+  initial,
   lookup,
   onClose,
   onSave,
 }: {
   roster: Person[];
   member?: Person;
+  /** A TFS identity (such as an unmatched CM POD member) to add as a new roster member. */
+  initial?: Person;
   lookup?: boolean;
   onClose: () => void;
   onSave: (member: Person) => void;
 }) {
-  const [name, setName] = useState(member?.name ?? "");
-  const [account, setAccount] = useState(member?.account ?? "");
-  const [identity, setIdentity] = useState(member?.tfsId);
-  const [query, setQuery] = useState(member?.name ?? "");
+  const seed = member ?? initial;
+  const [name, setName] = useState(seed?.name ?? "");
+  const [account, setAccount] = useState(seed?.account ?? "");
+  const [identity, setIdentity] = useState(
+    member ? member.tfsId : initial && (initial.tfsId ?? initial.id),
+  );
+  const [query, setQuery] = useState(seed?.name ?? "");
   const [candidates, setCandidates] = useState<Person[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);

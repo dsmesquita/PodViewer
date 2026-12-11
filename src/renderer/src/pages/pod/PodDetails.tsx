@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Field, Input, Tab, TabList } from "@fluentui/react-components";
+import { Badge, Field, Input, Tab, TabList } from "@fluentui/react-components";
 import {
   assignedMember,
   assignments,
@@ -7,6 +7,7 @@ import {
   members,
   move,
   podName,
+  podPhase,
   same,
   type Person,
   type Pod,
@@ -22,12 +23,15 @@ import {
   Loading,
   StatusIcon,
 } from "@/ui/controls";
+import { useNotify } from "@/ui/Notifications";
 import { PageToolbar } from "@/ui/PageToolbar";
 import { PersonAvatar } from "@/ui/PersonAvatar";
+import RosterEditorDialog from "@/ui/RosterEditorDialog";
 import { StateBadge } from "@/ui/StateBadge";
 import WorkItemPanel, { WorkItemRow } from "@/ui/WorkItemPanel";
 import { WorkItemType } from "@/ui/WorkItemType";
 import AddMembersDialog from "./AddMembersDialog";
+import PodSkillTags from "./PodSkillTags";
 
 /** A pod's page, or its preview inside the drawer (`drawer`). */
 export default function PodDetails({
@@ -42,9 +46,14 @@ export default function PodDetails({
   const [tab, setTab] = useState(drawer ? "work" : "members");
   const [rosterOpen, setRosterOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [joining, setJoining] = useState<Person>();
+  const notify = useNotify();
   const id = useId();
   const override = workspace.overrides[pod.id];
   const name = podName(workspace, pod);
+  const future = podPhase(workspace, pod) === "future";
+  const names = (pods: Pod[]) =>
+    pods.map((other) => podName(workspace, other)).join(", ");
   const people = members(workspace, pod).reduce<Person[]>((unique, member) => {
     const mapped =
       workspace.roster.find((entry) => same(entry, member)) ?? member;
@@ -101,7 +110,12 @@ export default function PodDetails({
             onChange={(_, d) => patchPod(pod, { name: d.value })}
           />
           {pod.missing && (
-            <StatusIcon message="Missing from the current board" />
+            <StatusIcon message="Missing from the current board. The pod is hidden from the dashboards; its members stay assigned until you close it." />
+          )}
+          {future && (
+            <Badge appearance="tint" color="informative">
+              Future
+            </Badge>
           )}
         </div>
         <div className="pod-dates">
@@ -140,6 +154,7 @@ export default function PodDetails({
             onClick={() => createTasks(pod.feature)}
           />
         </div>
+        <PodSkillTags pod={pod} />
       </div>
       <div className="pod-roster">
         <div className="action-group">
@@ -154,7 +169,7 @@ export default function PodDetails({
           </ActionButton>
           {!override?.closed && (
             <IconButton
-              label="Add members"
+              label={future ? "Reserve members" : "Add members"}
               icon="add"
               onClick={() => setAdding(true)}
             />
@@ -165,17 +180,36 @@ export default function PodDetails({
             const mapped = workspace.roster.find((entry) =>
               same(entry, member),
             );
+            const elsewhere = assignments(workspace, member).filter(
+              (other) => other.id !== pod.id,
+            );
             return (
               <li className="person" key={member.id}>
                 <PersonAvatar person={member} />
                 <strong>{member.name}</strong>
+                {future && !override?.closed && (
+                  <Badge appearance="tint" color="informative">
+                    Reserved
+                  </Badge>
+                )}
+                {future && !!elsewhere.length && (
+                  <small>Active in {names(elsewhere)}</small>
+                )}
                 {!mapped && (
-                  <StatusIcon message="Unmatched: map their TFS account in Settings" />
+                  <>
+                    <StatusIcon message="Unmatched: add them to Team Members, or map their TFS account in Settings" />
+                    <IconButton
+                      icon="personAdd"
+                      label={`Add ${member.name} to Team Members`}
+                      onClick={() => setJoining(member)}
+                    />
+                  </>
                 )}
                 {!override?.closed && mapped && (
                   <span className="action-group">
-                    {assignments(workspace, member).length > 1 && (
+                    {!future && elsewhere.length > 0 && (
                       <ActionButton
+                        label={`Keep ${member.name} here and remove them from ${names(elsewhere)}`}
                         onClick={() =>
                           persist(move(workspace, mapped.id, pod.id))
                         }
@@ -194,7 +228,7 @@ export default function PodDetails({
                         )
                       }
                     >
-                      Return to Base
+                      {future ? "Remove reservation" : "Return to Base"}
                     </ActionButton>
                   </span>
                 )}
@@ -303,6 +337,18 @@ export default function PodDetails({
           onSave={(next) => {
             persist(next);
             setAdding(false);
+          }}
+        />
+      )}
+      {joining && (
+        <RosterEditorDialog
+          roster={workspace.roster}
+          initial={joining}
+          onClose={() => setJoining(undefined)}
+          onSave={(person) => {
+            persist({ ...workspace, roster: [...workspace.roster, person] });
+            setJoining(undefined);
+            notify(`${person.name} added to Team Members`, "success");
           }}
         />
       )}

@@ -29,6 +29,10 @@
 .legend-expected {
   border: 2px dashed var(--colorBrandStroke1);
 }
+.legend-planned {
+  background: var(--colorBrandBackground2);
+  border: 2px dotted var(--colorBrandStroke1);
+}
 .legend .legend-today {
   width: 2px;
   height: 14px;
@@ -120,6 +124,16 @@
 .bar:focus-visible {
   outline: 2px solid var(--colorStrokeFocus2);
   outline-offset: 2px;
+}
+/* A future pod's plan: outlined, not filled, so it never reads as elapsed time. */
+.bar.planned {
+  color: var(--colorBrandForeground1);
+  background: var(--colorBrandBackground2);
+  border: 2px dotted var(--colorBrandStroke1);
+  line-height: 24px;
+}
+.bar.planned:hover {
+  background: var(--colorBrandBackground2Hover);
 }
 .forecast {
   position: absolute;

@@ -46,6 +46,8 @@ export function createTfsBackend(connection: {
         areaPaths: result.areaPaths,
         areasInitialized: true,
         baseItems: result.baseItems,
+        nextFeatures: result.nextFeatures,
+        inProgress: result.inProgress,
       };
       const reader = actions(next, { ...auth, version: result.version });
       for (const id of next.manualIds) {

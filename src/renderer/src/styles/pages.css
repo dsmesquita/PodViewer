@@ -183,3 +183,43 @@
   flex-direction: column;
   gap: var(--app-gap-form);
 }
+.skill-grid .level-column {
+  width: 120px;
+  text-align: center;
+}
+.skill-grid .level-column .fui-TableHeaderCell__button {
+  justify-content: center;
+}
+.skill-grid td.level-column {
+  padding-block: 2px;
+}
+/* Every cell reads as a clickable target; the checked one is filled and ticked. */
+.fui-ToggleButton.check-cell {
+  min-width: 40px;
+  min-height: 28px;
+  border: 1px solid var(--colorNeutralStroke2);
+}
+.fui-ToggleButton.check-cell[aria-pressed="true"] {
+  color: var(--colorBrandForeground1);
+  background: var(--colorBrandBackground2);
+  border-color: var(--colorBrandStroke1);
+}
+
+/* Pod skill tags and reservations */
+.pod-tags {
+  grid-column: 1 / -1;
+}
+.skill-tag {
+  padding: 2px 10px;
+  border-radius: var(--borderRadiusMedium);
+  font-size: var(--fontSizeBase200);
+  color: var(--colorNeutralForeground2);
+  background: var(--colorNeutralBackground3);
+  border: 1px solid var(--colorNeutralStroke2);
+}
+.reserved-text {
+  color: var(--colorBrandForeground1);
+}
+.base-work .tab-content {
+  padding-top: var(--app-gap-action);
+}

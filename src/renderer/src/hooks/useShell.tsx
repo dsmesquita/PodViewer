@@ -22,6 +22,7 @@ function useShellState() {
   );
   const [full, setFull] = useState(false);
   const [showPast, setShowPast] = useState(false);
+  const [showFuture, setShowFuture] = useState(false);
   const [previewPodId, setPreviewPodId] = useState<string>();
   const [basePanel, setBasePanel] = useState(false);
   const [taskTarget, setTaskTarget] = useState<Item>();
@@ -68,6 +69,9 @@ function useShellState() {
     /** Dashboards include closed pods. Filters never change assignments. */
     showPast,
     setShowPast,
+    /** Dashboards include pods that have not started yet. */
+    showFuture,
+    setShowFuture,
     previewPodId,
     previewPod: setPreviewPodId,
     basePanel,
